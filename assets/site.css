@@ -410,4 +410,5 @@ footer a { color: var(--text-soft); }
   h1 { font-size: 1.6rem; }
   .entry-cards { grid-template-columns: 1fr; }
   .graph-embed iframe { height: 440px; }
+  .guide table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: normal; }
 }
