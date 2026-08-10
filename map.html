@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>概念地圖 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 概念地圖——知識圖譜、節點/邊、SQLite、codegraph_explore、影響分析、Rust kernel、自動同步等核心概念總覽。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="index.html">首頁</a>
+  <a href="map.html">概念地圖</a>
+  <a href="learning-path.html">學習路線</a>
+  <a href="install.html">安裝指南</a>
+  <a href="docs/index.html">文件教學</a>
+  <a href="docs/code/index.html">程式碼對照</a>
+  <a href="docs/worked.html">實作案例</a>
+  <a href="about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 首頁</a></div>
+<header>
+  <h1>CodeGraph 概念地圖</h1>
+  <div class="subtitle">一張圖看懂所有核心概念——點節點跳到對應教學頁</div>
+  <div class="badge-line">知識圖譜 · 符號 · SQLite · MCP · 探索 · 影響分析 · Rust kernel · 自動同步</div>
+</header>
+
+<div class="concept-map">
+
+  <div class="cm-caption">▍① 概念入口</div>
+  <div class="cm-row">
+    <a class="cm-node on-ramp" href="docs/how-it-works.html"><span class="label">知識圖譜</span><span class="tag">Knowledge Graph——所有符號、呼叫邊、檔案的交換層</span><span class="pill">核心</span></a>
+    <a class="cm-node on-ramp" href="docs/how-it-works.html"><span class="label">節點 / 邊</span><span class="tag">Node / Edge——function、class、import、calls…</span><span class="pill">資料模型</span></a>
+    <a class="cm-node on-ramp" href="docs/how-it-works.html"><span class="label">符號</span><span class="tag">Symbol——可被搜尋與追蹤的程式元素</span><span class="pill">核心</span></a>
+    <a class="cm-node on-ramp" href="docs/code/db.html"><span class="label">原始碼</span><span class="tag">Source——圖譜的輸入，逐位元組對齊 on-disk</span><span class="pill">輸入</span></a>
+  </div>
+
+  <div class="cm-caption">▍② 核心服務</div>
+  <div class="cm-row">
+    <a class="cm-node service" href="docs/code/db.html"><span class="label">SQLite</span><span class="tag">node:sqlite · WAL · 每專案 .codegraph/codegraph.db</span><span class="pill">儲存</span></a>
+    <a class="cm-node service" href="docs/code/db.html"><span class="label">FTS5 搜尋</span><span class="tag">Full-text search——依名稱瞬間找程式</span><span class="pill">搜尋</span></a>
+    <a class="cm-node service" href="docs/mcp-tools.html"><span class="label">MCP Server</span><span class="tag">codegraph serve --mcp，agent 自動啟動</span><span class="pill">介面</span></a>
+    <a class="cm-node service" href="docs/mcp-tools.html"><span class="label">codegraph_explore</span><span class="tag">單一強工具——一次呼叫拿到原始碼+路徑+影響</span><span class="pill">MCP 工具</span></a>
+    <a class="cm-node service" href="docs/cli.html"><span class="label">codegraph CLI</span><span class="tag">init / index / sync / query / explore / impact…</span><span class="pill">CLI</span></a>
+  </div>
+
+  <div class="cm-caption">▍③ 進階功能</div>
+  <div class="cm-row">
+    <a class="cm-node standalone" href="docs/cli.html"><span class="label">影響分析</span><span class="tag">Impact——改一個符號前先看會炸到誰</span><span class="pill">分析</span></a>
+    <a class="cm-node standalone" href="docs/cli.html"><span class="label">Blast Radius</span><span class="tag">變更影響範圍摘要，依依賴圖計算</span><span class="pill">分析</span></a>
+    <a class="cm-node standalone" href="docs/how-it-works.html"><span class="label">呼叫路徑</span><span class="tag">Call Path——A 如何到 Z 的流</span><span class="pill">分析</span></a>
+    <a class="cm-node standalone" href="docs/how-it-works.html"><span class="label">Dynamic Dispatch</span><span class="tag">grep 追不到的 callback / interface→impl 跳躍</span><span class="pill">解析</span></a>
+    <a class="cm-node standalone" href="docs/framework-routes.html"><span class="label">框架路由</span><span class="tag">17 框架：URL 模式連結到 handler</span><span class="pill">框架</span></a>
+    <a class="cm-node standalone" href="docs/ios-rn-bridging.html"><span class="label">iOS / RN 橋接</span><span class="tag">Swift↔ObjC、TurboModules、Expo 跨語言流</span><span class="pill">框架</span></a>
+    <a class="cm-node standalone" href="docs/auto-sync.html"><span class="label">自動同步</span><span class="tag">Watcher + staleness banner + 連線時 catch-up</span><span class="pill">同步</span></a>
+  </div>
+
+  <div class="cm-caption">▍④ 內部元件（程式碼對照）</div>
+  <div class="cm-row">
+    <a class="cm-node meta" href="docs/code/extraction.html"><span class="label">Rust Kernel</span><span class="tag">codegraph-kernel——原生編譯的 20 語言解析引擎</span><span class="pill">抽取</span></a>
+    <a class="cm-node meta" href="docs/code/extraction.html"><span class="label">ExtractionOrchestrator</span><span class="tag">src/extraction——tree-sitter 抽取調度器</span><span class="pill">抽取</span></a>
+    <a class="cm-node meta" href="docs/code/resolution.html"><span class="label">ReferenceResolver</span><span class="tag">src/resolution——import + 名稱比對 + 框架模式</span><span class="pill">解析</span></a>
+    <a class="cm-node meta" href="docs/code/graph.html"><span class="label">GraphTraverser</span><span class="tag">src/graph——BFS/DFS、影響半徑、路徑搜尋</span><span class="pill">圖</span></a>
+    <a class="cm-node meta" href="docs/code/context.html"><span class="label">ContextBuilder</span><span class="tag">src/context——markdown/JSON 給 AI 用</span><span class="pill">輸出</span></a>
+    <a class="cm-node meta" href="docs/auto-sync.html"><span class="label">FileWatcher</span><span class="tag">src/sync——FSEvents/inotify/RDCW 原生事件</span><span class="pill">同步</span></a>
+    <a class="cm-node meta" href="docs/code/mcp.html"><span class="label">MCPServer</span><span class="tag">src/mcp——tools / transport / server-instructions</span><span class="pill">介面</span></a>
+    <a class="cm-node meta" href="docs/code/installer.html"><span class="label">Installer</span><span class="tag">src/installer——9 個 agent target 設定</span><span class="pill">安裝</span></a>
+  </div>
+
+  <div class="cm-caption">全圖流向：<strong>原始碼</strong> → Rust kernel 抽取 → SQLite 儲存 → resolver 建邊 → <strong>agent 用 codegraph_explore 查詢</strong>；同時 FileWatcher 保持圖譜與硬碟同步。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

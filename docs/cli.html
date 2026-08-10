@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>CLI 指令參考 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph CLI 指令參考——init、index、sync、status、query、explore、node、callers、callees、impact、affected 等。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>CLI 指令參考</h1>
+  <div class="subtitle">一個 binary 同時是安裝器、索引器與 MCP server</div>
+  <div class="badge-line">codegraph · 所有輸出附本站實測</div>
+</header>
+
+<div class="guide">
+
+<h2>完整指令表</h2>
+<pre><code>codegraph                         # 跑互動安裝器
+codegraph install                 # 跑安裝器（明確指令）
+codegraph uninstall               # 從你的 agent 移除 CodeGraph，也移除 CLI（--keep-cli 只移除設定）
+codegraph init [path]             # 初始化專案 + 建圖（一步完成）
+codegraph uninit [path]           # 從專案移除 CodeGraph（--force 略過確認）
+codegraph index [path]            # 全量索引（--force 重跑，--quiet 少輸出）
+codegraph sync [path]             # 增量更新
+codegraph status [path]           # 顯示統計
+codegraph unlock [path]           # 移除阻擋索引的過期 lock 檔
+codegraph query &lt;search&gt;          # 依名稱搜尋符號（--kind、--limit、--json）
+codegraph explore &lt;query&gt;         # 相關符號原始碼 + 呼叫路徑一次拿（= codegraph_explore MCP 工具）
+codegraph node &lt;symbol|file&gt;      # 單一符號原始碼 + caller，或帶行號讀檔
+codegraph files [path]            # 顯示檔案結構（--format、--filter、--max-depth、--json）
+codegraph callers &lt;symbol&gt;        # 找誰呼叫某函式（--limit、--json）
+codegraph callees &lt;symbol&gt;        # 找某函式呼叫誰（--limit、--json）
+codegraph impact &lt;symbol&gt;         # 分析改動影響（--depth、--json）
+codegraph affected [files...]     # 找受改動影響的測試檔
+codegraph daemon                  # 管理背景 daemon（別名：daemons）
+codegraph telemetry [on|off]      # 顯示或改匿名使用統計
+codegraph upgrade [version]       # 更新到最新（--check、--force）
+codegraph version                 # 印出版本（-v、--version）
+codegraph help [command]          # 顯示說明</code></pre>
+
+<h2>codegraph affected</h2>
+<p>傳遞式追蹤 import 依賴，找出「改動的原始檔」影響哪些測試檔：</p>
+<pre><code>codegraph affected src/utils.ts src/api.ts         # 傳檔名
+git diff --name-only | codegraph affected --stdin  # 從 git diff 管線輸入
+codegraph affected src/auth.ts --filter "e2e/*"    # 自訂測試檔 pattern</code></pre>
+<table>
+  <tr><th>Option</th><th>說明</th><th>預設</th></tr>
+  <tr><td><code>--stdin</code></td><td>從 stdin 讀檔名清單</td><td><code>false</code></td></tr>
+  <tr><td><code>-d, --depth &lt;n&gt;</code></td><td>最大依賴遍歷深度</td><td><code>5</code></td></tr>
+  <tr><td><code>-f, --filter &lt;glob&gt;</code></td><td>自訂識別測試檔的 glob</td><td>auto-detect</td></tr>
+  <tr><td><code>-j, --json</code></td><td>輸出 JSON</td><td><code>false</code></td></tr>
+  <tr><td><code>-q, --quiet</code></td><td>只輸出檔路徑</td><td><code>false</code></td></tr>
+</table>
+
+<details class="en-toggle">
+<summary>CI / hook 範例</summary>
+<div><pre><code>#!/usr/bin/env bash
+AFFECTED=$(git diff --name-only HEAD | codegraph affected --stdin --quiet)
+if [ -n "$AFFECTED" ]; then
+  npx vitest run $AFFECTED
+fi</code></pre></div>
+</details>
+
+<h2>本站實測：真實輸出</h2>
+
+<h3>query</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph query ExtractionOrchestrator --limit 5</span></div>
+<pre><code>Search Results for "ExtractionOrchestrator":
+<span class="dim">class       ExtractionOrchestrator
+  src/extraction/index.ts:1435</span>
+<span class="dim">method      constructor</span>
+  src/extraction/index.ts:1446
+  (rootDir: string, queries: QueryBuilder)
+<span class="dim">method      indexFiles</span>
+  src/extraction/index.ts:2114
+  (filePaths: string[]): Promise&lt;IndexResult&gt;
+<span class="dim">method      indexFile</span>
+  src/extraction/index.ts:2161
+  (relativePath: string): Promise&lt;ExtractionResult&gt;</code></pre>
+</div>
+
+<h3>callers</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph callers buildContext --limit 5</span></div>
+<pre><code>Callers of "buildContext" (3):
+<span class="dim">method      buildContext
+  src/index.ts:1842</span>
+<span class="dim">file        context-ranking.test.ts</span>
+  __tests__/context-ranking.test.ts:1
+<span class="dim">file        context.test.ts</span>
+  __tests__/context.test.ts:1</code></pre>
+</div>
+
+<h3>impact</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph impact GraphTraverser --depth 1</span></div>
+<pre><code>Impact of changing "GraphTraverser" — 39 affected symbols:
+<span class="dim">src/graph/traversal.ts
+  class       GraphTraverser:34
+  method      traverseBFS:48
+  method      traverseDFS:154
+  method      getCallers:261
+  method      getCallersRecursive:270
+  method      getCallees:319
+  method      getTypeHierarchy:412
+  method      getImpactRadius:520
+  method      findPath:617
+  ...</span>（共 39 個受影響符號）</code></pre>
+</div>
+
+<h3>files</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph files --max-depth 1</span></div>
+<pre><code>Project Structure (570 files):
+├── __tests__
+├── .github
+├── assets
+├── codegraph-kernel
+├── scripts
+├── site
+├── src
+├── telemetry-dashboard
+├── telemetry-worker
+└── vitest.config.ts (typescript, 2 symbols)</code></pre>
+</div>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：init/uninit、index/sync、status 的差別；affected 的用途與 stdin/CI 用法；每個查詢類指令（query/callers/callees/impact）都有 --json。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

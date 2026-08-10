@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>關於本站 · codegraph 繁中教學站</title>
+<meta name="description" content="關於 codegraph-zh-tw——非官方繁體中文教學站的授權、方法與免責聲明。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="index.html">首頁</a>
+  <a href="map.html">概念地圖</a>
+  <a href="learning-path.html">學習路線</a>
+  <a href="install.html">安裝指南</a>
+  <a href="docs/index.html">文件教學</a>
+  <a href="docs/code/index.html">程式碼對照</a>
+  <a href="docs/worked.html">實作案例</a>
+  <a href="about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 首頁</a></div>
+<header>
+  <h1>關於本站</h1>
+  <div class="subtitle">授權 · 方法 · 免責聲明</div>
+</header>
+
+<div class="guide">
+
+<div class="license-box">
+<strong>免責聲明</strong>：本站為第三方社群教學站，<strong>與 Colby Mchenry 無關</strong>，不代表 codegraph 官方立場。
+codegraph 與 Colby Mchenry 為其各自權利人所有，本站僅在描述性／教學語境下使用該名稱。
+</div>
+
+<h2>本站是什麼</h2>
+<p><code>codegraph-zh-tw</code> 是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的<strong>非官方繁體中文教學站</strong>。把整個 repo（程式碼、文件、MCP 工具、測試、實作案例）做成中英對照的解說內容，並收錄真實工具產出的可操作互動知識圖譜與「codegraph 自跑自己」的 dogfooding 示範。</p>
+
+<h2>授權</h2>
+<ul>
+  <li>本站內容以 <strong>MIT License</strong> 釋出（與上游相同），並照抄上游的授權檔：<code>LICENSE</code>（MIT 全文，© 2026 Colby Mchenry）。</li>
+  <li><code>NOTICE</code> 聲明本站為非官方教學站、引用範圍與原創內容授權。</li>
+  <li><strong>graphify 產出</strong>：<code>worked/codegraph-source/</code> 的互動圖與報告由 graphify（Apache-2.0）產生，案例頁已標註出處。</li>
+  <li><strong>dogfooding 輸出</strong>：教學頁中的終端輸出為本站實際安裝 <code>@colbymchenry/codegraph@1.5.0</code> 於上游源碼運行所得。</li>
+</ul>
+
+<h2>方法</h2>
+<ol class="timeline">
+  <li><strong>版本釘選</strong>——對齊上游 <code>main @ c6aaa20</code>（發行版 v1.5.0），逐月由 check-upstream workflow 檢查更新。</li>
+  <li><strong>策展式翻譯</strong>——中文口語解說為主文，英文原文與程式碼保留上游原貌；不逐檔鏡像，挑「值得教學」的內容深入講解。</li>
+  <li><strong>程式碼逐函數講解</strong>——每個函數一個 <code>&lt;details&gt;</code> 收縮塊（signature + 中文用途 + 關鍵邏輯）。</li>
+  <li><strong>實機案例</strong>——用 graphify 掃描 codegraph 源碼做出互動圖；並實際安裝 codegraph，在它自己的源碼上跑 init/query/explore/impact，真實數字全站可追溯。</li>
+</ol>
+
+<h2>與其他教學站的關係</h2>
+<p>本站承襲 <code>graphify-zh-tw</code> 與 <code>codebase-memory-mcp-zh-tw</code> 的建站做法與視覺語言（深色 × 霓虹、中英對照、互動知識圖譜案例）。這三個工具同屬「程式碼知識圖譜」領域，但架構不同——本站特別凸顯 CodeGraph 的 Rust kernel + 單一 explore 工具 + 自動同步設計。</p>
+
+<h2>回饋與貢獻</h2>
+<p>本站是教學站，不是官方文件。發現翻譯錯誤或想補充主題，歡迎開 <a href="https://github.com/shumingyang-opencode/codegraph-zh-tw/issues">issue</a>。想貢獻案例：跑一個真實 repo 的 graphify 產出或 codegraph 自跑輸出，發 PR 即可。</p>
+
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

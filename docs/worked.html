@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>實作案例 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 實作案例——用 graphify 掃描 codegraph 自己 + codegraph 自跑 dogfooding。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>實作案例</h1>
+  <div class="subtitle">所有案例的圖與數字都是「真實工具產出」——不是示意圖</div>
+  <div class="badge-line">graphify 0.9.36 掃描 + @colbymchenry/codegraph v1.5.0 自跑 · 對齊上游 c6aaa20</div>
+</header>
+
+<div class="guide">
+
+<p>本站的核心 meta 示範：<strong>用知識圖譜工具分析知識圖譜工具</strong>。兩條線並行——</p>
+<ul>
+  <li><strong>graphify 掃描</strong>：用 graphify 對 codegraph 源碼做 code-only 抽取，產出可操作的互動知識圖譜（英文 / 中文界面雙版本）。</li>
+  <li><strong>codegraph dogfooding</strong>：實際安裝 <code>@colbymchenry/codegraph@1.5.0</code>，在 codegraph 自己的源碼上跑 init / query / explore / impact，真實終端輸出直接進教學頁。</li>
+</ul>
+
+<div class="case-grid">
+  <a class="case-card" href="case/codegraph-source.html">
+    <span class="cc-name">codegraph 源碼</span>
+    <span class="cc-en">Case · codegraph itself</span>
+    <span class="cc-desc">graphify 掃描 codegraph 源碼（src/ + codegraph-kernel/src/ + __tests__）→ 7,987 節點互動圖；加 codegraph 自跑 init（570 檔 1.7s）真實輸出。</span>
+    <span class="cc-meta"><span class="c-tag">graphify</span><span class="c-tag">dogfooding</span><span class="c-tag">互動圖雙版本</span></span>
+  </a>
+</div>
+
+<h2>案例總覽</h2>
+<table>
+  <tr><th>案例</th><th>語料</th><th>來源方式</th><th>本站數字</th><th>互動圖</th></tr>
+  <tr><td><strong>codegraph 自己</strong></td><td><code>src/</code> + <code>codegraph-kernel/src/</code> + <code>__tests__/</code>，501 個程式檔</td><td><strong>graphify 本站實跑</strong>（<code>--code-only</code>，零 LLM）+ <strong>codegraph 自跑</strong>（v1.5.0）</td><td>graphify：7,987 節點 / 18,148 邊 / 683 社群；codegraph init：570 檔 → 12,733 節點 / 44,903 邊（1.7s）</td><td>✅ 雙版本</td></tr>
+</table>
+
+<h2>我們怎麼跑的</h2>
+<p>完整重現步驟見 <a href="case/codegraph-source.html">案例頁</a>。關鍵指令：</p>
+<pre><code># graphify 掃描（code-only，零 API key）
+graphify extract ./codegraph-corpus --code-only
+GRAPHIFY_VIZ_NODE_LIMIT=20000 graphify cluster-only ./codegraph-corpus
+
+# codegraph 自跑（dogfooding）
+npm i -g @colbymchenry/codegraph@1.5.0
+codegraph init          # 在 codegraph 源碼上建圖
+codegraph status        # 索引統計
+codegraph explore "..." # 結構性問題一次回答</code></pre>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：這個案例為什麼是「用知識圖譜工具分析知識圖譜工具」的 meta 示範、graphify 與 codegraph 兩種產出各自是什麼、以及去哪重現（案例頁步驟）。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

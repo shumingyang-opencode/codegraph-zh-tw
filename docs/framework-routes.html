@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>框架感知路由 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 框架感知路由——17 個 web framework 的 URL 模式連結到 handler。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>框架感知路由</h1>
+  <div class="subtitle">URL 模式 → handler——跨 17 個 framework 的 conventions 都進圖譜</div>
+  <div class="badge-line">route 節點 · references 邊 · 查 view/controller 的 caller 會帶出 URL 模式</div>
+</header>
+
+<div class="guide">
+
+<h2>在做什麼</h2>
+<p>CodeGraph 偵測 web framework 的路由檔案，產出 <code>route</code> 節點，用 <code>references</code> 邊連結到對應的 handler class / 函式。你查某個 view / controller 的 callers 時，會順帶看到綁定它的 URL 模式——「這支 API 誰在呼叫？」變成「這支 API 對應哪條 URL、被誰呼叫」一次回答。</p>
+
+<h2>17 個框架一覽</h2>
+<table>
+  <tr><th>Framework</th><th>認得的寫法</th></tr>
+  <tr><td><strong>Django</strong></td><td><code>path()</code>、<code>re_path()</code>、<code>url()</code>、<code>include()</code> in <code>urls.py</code>（CBV <code>.as_view()</code>、dotted paths）</td></tr>
+  <tr><td><strong>Flask</strong></td><td><code>@app.route('/path', methods=[...])</code>、blueprint routes</td></tr>
+  <tr><td><strong>FastAPI</strong></td><td><code>@app.get(...)</code>、<code>@router.post(...)</code>、所有標準 methods</td></tr>
+  <tr><td><strong>Express</strong></td><td><code>app.get(...)</code>、<code>router.post(...)</code> 帶 middleware chain</td></tr>
+  <tr><td><strong>NestJS</strong></td><td><code>@Controller</code> + <code>@Get/@Post/…</code>、GraphQL <code>@Resolver</code> + <code>@Query/@Mutation</code>、<code>@MessagePattern</code>/<code>@EventPattern</code>、<code>@SubscribeMessage</code></td></tr>
+  <tr><td><strong>Laravel</strong></td><td><code>Route::get()</code>、<code>Route::resource()</code>、<code>Controller@action</code>、tuple syntax</td></tr>
+  <tr><td><strong>Drupal</strong></td><td><code>*.routing.yml</code> routes（<code>_controller</code>、<code>_form</code>、entity handlers）；<code>hook_*</code> 在 <code>.module</code>/<code>.theme</code>/<code>.install</code>/<code>.inc</code></td></tr>
+  <tr><td><strong>Rails</strong></td><td><code>get '/x', to: 'users#index'</code>、hash-rocket <code>=&gt;</code> syntax</td></tr>
+  <tr><td><strong>Spring</strong></td><td><code>@GetMapping</code>、<code>@PostMapping</code>、<code>@RequestMapping</code> on methods</td></tr>
+  <tr><td><strong>Play</strong></td><td><code>GET</code>/<code>POST</code>/… verb routes in <code>conf/routes</code> → <code>Controller.method</code> actions（Scala + Java）</td></tr>
+  <tr><td><strong>Gin / chi / gorilla / mux</strong></td><td><code>r.GET(...)</code>、<code>router.HandleFunc(...)</code></td></tr>
+  <tr><td><strong>Axum / actix / Rocket</strong></td><td><code>.route("/x", get(handler))</code></td></tr>
+  <tr><td><strong>ASP.NET</strong></td><td><code>[HttpGet("/x")]</code> attributes on action methods</td></tr>
+  <tr><td><strong>Vapor</strong></td><td><code>app.get("x", use: handler)</code></td></tr>
+  <tr><td><strong>React Router / SvelteKit</strong></td><td>Route component nodes</td></tr>
+  <tr><td><strong>Vue Router / Nuxt</strong></td><td><code>pages/</code> file-based routes、<code>server/api/</code> endpoints、route middleware</td></tr>
+  <tr><td><strong>Astro</strong></td><td><code>src/pages/</code> file-based routes（<code>.astro</code> pages + <code>.ts</code> endpoints、<code>[param]</code>/<code>[...rest]</code> syntax）</td></tr>
+</table>
+
+<h2>實測驗證</h2>
+<p>官方在每個框架的 canonical app 上驗證過路由解析覆蓋率：Express 100%、FastAPI 98%、Flask 100%、NestJS 96.8%、Gin 96.5%、Axum 100%、Rocket 93.8%、Vapor 100%、Laravel 92%、Rails 89.6%、React Router 100%；convention/reflection 較重的則誠實停在靜態分析天花板：ASP.NET 83.9%、Spring 83.3%、Drupal 78.9%、Play 76.3%、Django 74.1%。SvelteKit / Vue / Nuxt / Astro 用 file-based routing，頁面/端點覆蓋率就是該語言本身的分數。</p>
+
+<h2>本站實測</h2>
+<p>codegraph 自己的 repo 就有 16 個 route 節點（<code>codegraph status</code> 的 Nodes by Kind 顯示 <code>route 16</code>）——它在自己身上也偵測到了框架路由。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：route 節點如何產生（references 邊）、兩個你熟悉框架的認得寫法、以及為什麼 convention-heavy 框架（Spring/ASP.NET/Django）的覆蓋率較低是「誠實的靜態分析天花板」。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

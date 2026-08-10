@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>語言支援 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 語言支援——30+ 語言全支援、依副檔名自動、Rust kernel 20 語言原生解析。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>語言支援</h1>
+  <div class="subtitle">30+ 語言同一待遇——完整結構抽取 + 跨檔解析進同一個圖，無 per-language 設定</div>
+  <div class="badge-line">Rust kernel 原生 20 語言 · 其餘可攜引擎 · 依副檔名自動</div>
+</header>
+
+<div class="guide">
+
+<h2>全支援語言</h2>
+<table>
+  <tr><th>語言</th><th>副檔名</th><th>狀態</th></tr>
+  <tr><td>TypeScript / JavaScript</td><td><code>.ts</code> <code>.tsx</code> <code>.js</code> <code>.jsx</code> <code>.mjs</code></td><td>Full support</td></tr>
+  <tr><td>ArkTS（HarmonyOS）</td><td><code>.ets</code></td><td>Full support（<code>@Component</code>/<code>@ComponentV2</code>、<code>build()</code> view tree、ohpm workspace）</td></tr>
+  <tr><td>Python</td><td><code>.py</code></td><td>Full support</td></tr>
+  <tr><td>Go</td><td><code>.go</code></td><td>Full support</td></tr>
+  <tr><td>Rust</td><td><code>.rs</code></td><td>Full support</td></tr>
+  <tr><td>Java</td><td><code>.java</code></td><td>Full support</td></tr>
+  <tr><td>C#</td><td><code>.cs</code></td><td>Full support</td></tr>
+  <tr><td>PHP</td><td><code>.php</code></td><td>Full support</td></tr>
+  <tr><td>Ruby</td><td><code>.rb</code></td><td>Full support</td></tr>
+  <tr><td>C / C++</td><td><code>.c</code> <code>.h</code> <code>.cpp</code> <code>.hpp</code> <code>.cc</code></td><td>Full support</td></tr>
+  <tr><td>Objective-C</td><td><code>.m</code> <code>.mm</code> <code>.h</code></td><td>Partial（classes/protocols/methods/<code>@property</code>/<code>#import</code>/message sends）</td></tr>
+  <tr><td>Metal / CUDA</td><td><code>.metal</code> / <code>.cu</code> <code>.cuh</code></td><td>Full（走 C++ 路徑；CUDA 含 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> launch）</td></tr>
+  <tr><td>Swift</td><td><code>.swift</code></td><td>Full support</td></tr>
+  <tr><td>Kotlin</td><td><code>.kt</code> <code>.kts</code></td><td>Full support</td></tr>
+  <tr><td>Scala</td><td><code>.scala</code> <code>.sc</code></td><td>Full support（Scala 3 enums）</td></tr>
+  <tr><td>Dart</td><td><code>.dart</code></td><td>Full support</td></tr>
+  <tr><td>Svelte / Vue / Astro</td><td><code>.svelte</code> / <code>.vue</code> / <code>.astro</code></td><td>Full（script 抽取 + framework routes）</td></tr>
+  <tr><td>Liquid</td><td><code>.liquid</code></td><td>Full support</td></tr>
+  <tr><td>Pascal / Delphi</td><td><code>.pas</code> <code>.dpr</code> <code>.dpk</code> <code>.lpr</code></td><td>Full（含 DFM/FMX form）</td></tr>
+  <tr><td>Lua / Luau</td><td><code>.lua</code> / <code>.luau</code></td><td>Full（Luau 含 Roblox instance-path require）</td></tr>
+  <tr><td>R</td><td><code>.R</code> <code>.r</code></td><td>Full（S4/R5/R6 classes、library/require）</td></tr>
+  <tr><td>CFML</td><td><code>.cfc</code> <code>.cfm</code> <code>.cfs</code></td><td>Full（tag 與 bare-script 兩種）</td></tr>
+  <tr><td>COBOL</td><td><code>.cbl</code> <code>.cob</code> <code>.cpy</code></td><td>Full（PERFORM/GO TO、CALL 'literal'、COPY、DATA DIVISION）</td></tr>
+  <tr><td>Visual Basic .NET</td><td><code>.vb</code></td><td>Full（Declare P/Invoke、Handles/WithEvents、LINQ）</td></tr>
+  <tr><td>Erlang</td><td><code>.erl</code> <code>.hrl</code> <code>.escript</code> …</td><td>Full（multi-clause grouping、<code>-spec</code>、gen_server link）</td></tr>
+  <tr><td>Solidity</td><td><code>.sol</code></td><td>Full（contracts/libraries/events/emit）</td></tr>
+  <tr><td>Terraform / OpenTofu</td><td><code>.tf</code> <code>.tfvars</code> <code>.tofu</code></td><td>Full（resources/modules、module calls、remote-state）</td></tr>
+  <tr><td>Nix</td><td><code>.nix</code></td><td>Full（import/callPackage、NixOS module options）</td></tr>
+</table>
+
+<h2>跨檔覆蓋率實測</h2>
+<p>影響與 blast-radius 查詢好壞取決於依賴圖，所以覆蓋率是<strong>量測的</strong>而非宣稱的。「Fair coverage」= 有至少一個已解析跨檔依賴者的符號來源檔佔比（在每個語言的真實基準 repo 上）：</p>
+<table>
+  <tr><th>語言</th><th>基準 repo</th><th>覆蓋率</th></tr>
+  <tr><td>TypeScript / JavaScript</td><td>codegraph 自己</td><td>95.8%</td></tr>
+  <tr><td>Python</td><td>psf/requests</td><td>100%</td></tr>
+  <tr><td>Go</td><td>gin-gonic/gin</td><td>96.6%</td></tr>
+  <tr><td>Rust</td><td>BurntSushi/ripgrep</td><td>86.7%</td></tr>
+  <tr><td>Java</td><td>google/gson</td><td>93.3%</td></tr>
+  <tr><td>C#</td><td>jbogard/MediatR</td><td>85.2%</td></tr>
+  <tr><td>PHP</td><td>guzzle/guzzle</td><td>100%</td></tr>
+  <tr><td>Ruby</td><td>sidekiq/sidekiq</td><td>100%</td></tr>
+  <tr><td>C / C++</td><td>redis / leveldb</td><td>92.2% / 94.8%</td></tr>
+  <tr><td>Swift</td><td>Alamofire</td><td>95.3%</td></tr>
+  <tr><td>Kotlin</td><td>square/okhttp</td><td>96.2%</td></tr>
+  <tr><td>Scala</td><td>gatling/gatling</td><td>91.2%</td></tr>
+  <tr><td>Dart</td><td>flutter/packages</td><td>92.4%</td></tr>
+  <tr><td>Lua / Luau</td><td>telescope.nvim / Fusion</td><td>84.2% / 92.2%</td></tr>
+  <tr><td>Pascal / Delphi</td><td>PascalCoin</td><td>77.4%</td></tr>
+</table>
+<p class="hint">殘餘永遠是「真正的靜態分析前緣」——runtime dynamic dispatch、reflection / DI container、framework convention entry points、vendored 第三方——不是靠偷改分母刷出來的。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：依副檔名自動、Rust kernel 20 語言 vs 可攜引擎的關係、一兩個特殊語言處理（ArkTS / Terraform / Nix）、以及「fair coverage」的定義與殘餘的誠實來源。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

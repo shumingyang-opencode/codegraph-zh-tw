@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>Library 用法 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph Library 用法——在你自己程式裡嵌入 CodeGraph class：init、indexAll、searchNodes、buildContext。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>Library 用法</h1>
+  <div class="subtitle">CodeGraph 可以直接嵌進你的應用（例如 Electron main process）</div>
+  <div class="badge-line">npm 套件 re-export 程式化 API · import 與 require 都可用 · Node 22.5+</div>
+</header>
+
+<div class="guide">
+
+<h2>嵌入範例</h2>
+<p>npm 套件 re-export 它的程式化 API，<code>import</code> 和 <code>require</code> 都會解析到你自己 process 裡的 <code>CodeGraph</code> class：</p>
+<pre><code>import CodeGraph from '@colbymchenry/codegraph';
+// CommonJS 也行：
+//   const { CodeGraph } = require('@colbymchenry/codegraph');
+
+const cg = await CodeGraph.init('/path/to/project');
+// 或：const cg = await CodeGraph.open('/path/to/project');
+
+await cg.indexAll({
+  onProgress: (p) =&gt; console.log(`${p.phase}: ${p.current}/${p.total}`)
+});
+
+const results = cg.searchNodes('UserService');
+const callers = cg.getCallers(results[0].node.id);
+const context = await cg.buildContext('fix login bug', { maxNodes: 20, includeCode: true, format: 'markdown' });
+const impact = cg.getImpactRadius(results[0].node.id, 2);
+
+cg.watch();   // 檔案變動自動同步
+cg.unwatch(); // 停止 watch
+cg.close();</code></pre>
+
+<p>更底層的積木也從同一入口 export（給直接驅動圖的 caller）：<code>DatabaseConnection</code>、<code>QueryBuilder</code>、<code>getDatabasePath</code>、<code>initGrammars</code> / <code>loadGrammarsForLanguages</code>、<code>FileLock</code>。</p>
+
+<h2>嵌入需求</h2>
+<ul>
+  <li>從 npm 裝（<code>npm i @colbymchenry/codegraph</code>），這樣配對的 per-platform 套件（載編譯好的 library 與依賴）會一起被 fetch。</li>
+  <li>API 跑在<strong>你</strong>的 runtime，需要 <strong>Node 22.5+</strong>（內建 <code>node:sqlite</code>；Electron 的 bundled Node ≥22.5 也算）。CLI 與 MCP server 不受影響——它們跑在 self-contained bundle runtime。</li>
+  <li>TypeScript 型別隨套件附帶。留著 <code>@types/node</code> 並設 <code>skipLibCheck: true</code>（常見預設）。</li>
+</ul>
+
+<h2>類別方法速查</h2>
+<table>
+  <tr><th>方法</th><th>用途</th></tr>
+  <tr><td><code>CodeGraph.init(root)</code></td><td>建新專案 + （可選）初始索引</td></tr>
+  <tr><td><code>CodeGraph.open(root)</code></td><td>開既有專案（可選 sync）</td></tr>
+  <tr><td><code>indexAll()</code></td><td>全量索引（帶進度回呼）</td></tr>
+  <tr><td><code>sync()</code></td><td>增量同步</td></tr>
+  <tr><td><code>searchNodes(name)</code></td><td>依名稱搜尋節點</td></tr>
+  <tr><td><code>getCallers / getCallees</code></td><td>誰呼叫它 / 它呼叫誰</td></tr>
+  <tr><td><code>getImpactRadius(id, depth)</code></td><td>影響半徑</td></tr>
+  <tr><td><code>buildContext(task, opts)</code></td><td>為某任務組出 AI 要的上下文（markdown/JSON）</td></tr>
+  <tr><td><code>watch / unwatch</code></td><td>啟動 / 停止檔案監看自動同步</td></tr>
+</table>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：嵌入的兩種語法、Node 22.5+ 的原因（node:sqlite）、以及 watch/unwatch 與 CLI 的 daemon 同步的關係。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/installer · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/installer 多 agent 安裝器：targets/registry、各 target 的 MCP config 寫法。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/installer — 多 agent 安裝器</h1>
+  <div class="subtitle">新增一個 agent target = 一個新檔案 + registry 一列</div>
+  <div class="badge-line">檔案：<code>src/installer/</code> · <code>targets/registry.ts</code> · 手刻 TOML serializer</div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>安裝器是 <code>codegraph install</code>（與裸 <code>codegraph</code> / <code>npx @colbymchenry/codegraph</code>）的入口。架構刻意做成可擴充：<code>targets/registry.ts</code> 列所有 agent；<code>targets/types.ts</code> 定義 <code>AgentTarget</code> interface——<strong>加第 5 個 agent = targets/ 一個新檔 + registry 一個 entry</strong>。每個 target 自己負責它的 config 檔位置與 MCP-server JSON/TOML/JSONC 寫法。</p>
+
+<hr>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">AgentTarget / registry.ts</span> <span class="fn-tag">src/installer/</span><span class="fn-one-liner">agent 支援清單與介面。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>目前的 targets：<code>claude.ts</code>、<code>cursor.ts</code>、<code>codex.ts</code>、<code>opencode.ts</code>，加上 Hermes / Gemini CLI / Antigravity / Kiro / Copilot 三 surface。每個 target 實現偵測（agent 是否安裝）、config 路徑、MCP server 設定寫入與移除。<code>codegraph install</code> 的「問哪些 agent」就是列 registry 自動偵測。</p>
+<div class="anno-para"><strong>教學重點</strong>：安裝器只接 agent、不索引程式——CLI 安裝、agent 設定、專案索引是三個獨立階段（對應 install.sh / codegraph install / codegraph init）。</div>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">targets/toml.ts</span> <span class="fn-tag">src/installer/</span><span class="fn-one-liner">手刻 TOML serializer，只作用於 [mcp_servers.codegraph]。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>Codex 用 TOML。為了<strong>不破壞使用者原本的設定</strong>，這個 serializer 只處理 <code>[mcp_servers.codegraph]</code>，sibling tables 與 <code>[[array_of_tables]]</code> 原樣保留。不引入新 dependency。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">opencode target（jsonc）</span> <span class="fn-tag">src/installer/targets/opencode.ts</span><span class="fn-one-liner">opencode 讀 opencode.jsonc，用 jsonc-parser 做 surgical 編輯。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>opencode 預設讀 <code>opencode.jsonc</code>：偏好既有 .jsonc、fallback .json、greenfield 建 .jsonc。編輯用 <code>jsonc-parser</code> 精準改——使用者的註解與排版在 install / re-install / uninstall round-trip 後<strong>存活</strong>。這是「絕不亂開實驗性 flag、不啟用 plugin、不信任第三方指令」原則的體現。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">instructions 段落（marker-fenced）</span> <span class="fn-tag">src/installer/</span><span class="fn-one-liner">在 CLAUDE.md / AGENTS.md / GEMINI.md 寫 marker-fenced 段落。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>主 agent 收到 MCP initialize 的指引，但 sub-agent 與非 MCP harness 收不到——所以安裝器在每個 agent 的 instructions 檔寫入短 marker-fenced 段落，指向 <code>codegraph explore</code> CLI 對等指令。`codegraph uninstall` 可乾淨移除。Copilot target 目前不寫 instructions（MCP 指引已足夠）。</p>
+</div>
+</div>
+</details>
+
+<h2>本站實測對照</h2>
+<p>本站是 opencode 使用情境——安裝 codegraph 時，opencode target 就是寫入 <code>opencode.jsonc</code> 的 <code>mcp_servers.codegraph</code> 區塊。你也可以用 <code>codegraph install --print-config opencode</code> 只印設定不寫檔。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：新增 agent 的檔案對應、Codex 的 TOML 為何手刻、opencode 的 jsonc 編輯為何要 surgical、以及 instructions 段落為什麼存在（sub-agent 看不到 MCP 指引）。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

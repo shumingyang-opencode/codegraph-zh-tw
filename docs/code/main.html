@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/index.ts · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/index.ts 的 CodeGraph class 逐函數講解。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/index.ts — CodeGraph class</h1>
+  <div class="subtitle">對外唯一入口：library、CLI、MCP server 全部驅動這一個 class</div>
+  <div class="badge-line">檔案：<code>src/index.ts</code> · 分層 pipeline 的「總電源開關」</div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p><code>src/index.ts</code> 定義 <code>CodeGraph</code> class，把四層接起來：db → extraction → resolution → graph/context，並 re-export 全部型別與底層積木（<code>DatabaseConnection</code>、<code>QueryBuilder</code>、<code>FileWatcher</code>…）。constructor 是 private，一律用 static factory（<code>init</code>/<code>open</code>/<code>recreate</code>）。關鍵設計：<strong>同一份 API 給 library 用、也給 CLI 與 MCP server 用</strong>，所以這裡的每個方法你都能在 CLI 指令與 MCP 工具上看到對應。</p>
+
+<hr>
+
+<h2>1. 生命週期：init / open / recreate / close</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">CodeGraph.init / open</span> <span class="fn-tag">static</span><span class="fn-one-liner">建新專案（可含初始索引）或開既有專案（可含 sync）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>init</code>：<code>initGrammars()</code> 載入 tree-sitter grammars → 檢查是否已初始化（是則 throw）→ <code>createDirectory</code> → <code>DatabaseConnection.initialize</code> 建 .codegraph/codegraph.db → 依 <code>options.index</code> 決定要不要立刻 <code>indexAll</code>。</p>
+<p><code>open</code>：先 <code>validateDirectory</code> 驗證結構，再 <code>DatabaseConnection.open</code>，依 <code>options.sync</code> 決定要不要先增量同步。一個先後差異：<strong>init 預設不索引，open 預設不 sync</strong>——都要明確傳旗標。</p>
+<div class="anno-para"><strong>教學重點</strong>：這解釋了 CLI 的 <code>codegraph init</code> 為何「建目錄 + 建圖一步完成」——init 呼叫內部會傳 <code>{ index: true }</code>。</div>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">reopenIfReplaced</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">在途修復「.codegraph 被刪重建」後的陳舊 DB handle。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>如果 <code>.codegraph/</code> 被移除又在同一路徑重建（git worktree 移除重加、<code>rm -rf .codegraph</code> + <code>codegraph init</code>），我們開著的 fd 指向已 unlink 的 inode，永遠看不到新索引。此方法偵測到就<strong>先開新檔</strong>（失敗則舊 handle 留著、下次再試），成功後在途交換，<code>MCP daemon</code> 的既有 connection 不用重啟就自癒。POSIX-only（Windows 上已開檔無法 unlink）。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">close</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">釋放資源：unwatch、release file lock、close db。</span></summary>
+<div class="fn-body">
+<div class="fn-zh"><p>三個動作依序：停止 watcher → 釋放跨 process 的 file lock → 關 SQLite。順序很重要——先停 watcher 才不會在 close 過程中又觸發 sync。</p></div>
+</div>
+</details>
+
+<h2>2. 索引：indexAll / sync</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">indexAll</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">全量索引——用 mutex + file lock 防並發，WAL 延遲 checkpoint 提速。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>核心流程（大量工程細節都藏在這裡）：</p>
+<ul>
+  <li><strong>並發防護</strong>：<code>indexMutex</code>（in-process）+ <code>fileLock</code>（跨 process，CLI/MCP/git hooks 共用）——拿不到 lock 就回傳「另一 process 正在索引」的錯誤結果。</li>
+  <li><strong>WAL 延遲 checkpoint</strong>：預設 1000-page 的 autocheckpoint 在大量寫入時會重寫熱頁（實測 ~95% 的磁碟 I/O）。<code>WalCheckpointValve</code> 在 worker thread 背景被動 checkpoint，<code>runMaintenance</code> 收尾。<code>CODEGRAPH_NO_WAL_DEFER=1</code> 可關。</li>
+  <li><strong>Fast-init</strong>：全新 DB 時暫時用 <code>journal_mode=MEMORY</code> + <code>synchronous=OFF</code> 換速度（可棄置，crash 就重跑）。</li>
+  <li><strong>階段順序</strong>：標記 <code>index_state=indexing</code> → bulk parse（FTS trigger 延後重建）→ resolver re-init + runPostExtract → batch resolution → chained/conformance 第二輪 → 重算節點數 → 標記 <code>complete</code>/<code>partial</code>/<code>failed</code>。</li>
+  <li><strong>完整性對帳</strong>：discovered ≠ indexed+skipped+errored 時標 <code>partial</code> 並附警告。</li>
+</ul>
+<div class="anno-para"><strong>教學重點</strong>：`index_state` metadata 讓 <code>codegraph status</code> 能分辨「完整索引」vs「被 kill 的截斷索引」，不會靜默提供部分結果。</div>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">sync</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">增量同步——只處理變動檔，含 failed-ref 重試與 orphan 清掃。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>與 indexAll 同鎖、同 WAL 延遲策略。差異在範圍：</p>
+<ul>
+  <li>git fast path：有 git 資訊時只載 <strong>變動檔案</strong>的 unresolved refs 來解析；沒 git 就全量 batch。</li>
+  <li><strong>failed-ref 重試</strong>（#1240）：變動檔新增了 symbol，讓<strong>沒變動的檔</strong>先前解析失敗的 refs 現在能成——依變動檔的 symbol 名查回並重解析。</li>
+  <li><strong>CG-33 rebind</strong>：定義增減會讓「沒被 sync 碰到」的檔的邊失效——用 <code>definitionDelta</code> 復活 stale resolution edges（<code>CODEGRAPH_NO_REBIND=1</code> 可關）。</li>
+  <li><strong>orphan 清掃</strong>（#1187）：被 kill 的解析 pass 留下 pending rows；healthy index 上這只是一次 COUNT query。</li>
+</ul>
+<div class="anno-para"><strong>教學重點</strong>：sync 不是「重新掃描」，是「只補變動」+「重試失敗」+「修復側邊影響」三件事。</div>
+</div>
+</div>
+</details>
+
+<h2>3. 查詢與上下文</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">searchNodes / getCallers / getImpactRadius</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">對 GraphQueryManager / GraphTraverser 的高階包裝。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>這些方法把底層查詢包成簡潔 API：<code>searchNodes(name)</code> 走 FTS5；<code>getCallers(id)</code>/<code>getCallees(id)</code> 走 traverser；<code>getImpactRadius(id, depth)</code> 算影響半徑。MCP 的 <code>codegraph_node</code>/<code>callers</code>/<code>impact</code> 工具與 CLI 同名指令就是它們的薄殼。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">buildContext</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">把圖變成「給 AI 讀的上下文」（markdown/JSON）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>組出回答某個任務需要的相關節點原始碼 + 關係，格式可由參數選（markdown/JSON）。這是 <code>codegraph explore</code> 輸出的資料來源——「一次呼叫拿到相關符號原始碼 + 呼叫路徑 + blast radius」的組裝點。</p>
+</div>
+</div>
+</details>
+
+<h2>4. 檔案監看</h2>
+
+<details class="fn-block">
+<summary><span class="fn-name">watch / unwatch</span> <span class="fn-tag">src/index.ts</span><span class="fn-one-liner">用原生 OS 檔案事件自動同步；watch 回呼把 sync 結果回傳。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>watch</code> 建 <code>FileWatcher</code>（FSEvents/inotify/RDCW）並接一個 async 回呼：事件 → <code>sync({ paths })</code> → 回傳變動數與耗時。特別處理「sync 回傳零 shape = lock 拿不到」→ throw <code>LockUnavailableError</code>，讓 watcher 保留 pending files 並重排。<code>getPendingFiles()</code> 就是 MCP 工具附加 staleness banner 的資料來源。</p>
+</div>
+</div>
+</details>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：constructor 為什麼是 private（全走 static factory）、init 與 open 的預設行為差異、indexAll 的 WAL 延遲與 fast-init 兩個加速、sync 比「重新掃描」多了哪三件事、以及 watch 回呼如何處理 lock 失敗。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

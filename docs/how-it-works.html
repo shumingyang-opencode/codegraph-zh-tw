@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>運作原理 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 運作原理——抽取、儲存、解析、自動同步四階段；Rust kernel 與 SQLite 的分工。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>CodeGraph 運作原理</h1>
+  <div class="subtitle">抽取 → 儲存 → 解析 → 自動同步——一個 pre-built 的程式碼知識圖譜是怎麼建起來的</div>
+</header>
+
+<div class="guide">
+
+<h2>一句話</h2>
+<p>CodeGraph 把「agent 慢慢 grep + Read 重建結構」的成本，變成<strong>一次性的索引建置</strong>：它用 tree-sitter 把整個專案解析成符號與邊，存進本機 SQLite（FTS5 全文搜尋），之後 agent 問結構問題就<strong>一次呼叫拿到答案</strong>。</p>
+
+<details class="en-toggle">
+<summary>英文原文（官方 docs · how-it-works）</summary>
+<div><p>CodeGraph hands the agent the exact code it needs in one call. It's a pre-built knowledge graph of every symbol, call edge, and dependency in your codebase — so instead of crawling files, the agent asks one question and gets back the relevant source, the call paths between those symbols (including dynamic-dispatch hops grep can't follow), and the blast radius of a change. Surgical context, not a file-by-file search.</p></div>
+</details>
+
+<h2>四階段 Pipeline</h2>
+
+<pre><code>原始碼 → ① 抽取 Extraction → ② 儲存 Storage → ③ 解析 Resolution → ④ 自動同步 Auto-Sync
+              │                     │                   │
+        Rust kernel (tree-sitter)  SQLite (.codegraph/)  ReferenceResolver
+        20 語言原生編譯              WAL + FTS5            import + 名稱比對 + 框架模式</code></pre>
+
+<h3>① 抽取（Extraction）</h3>
+<p>解析引擎是<strong>原生 Rust kernel</strong>：20 個語言（TypeScript、JavaScript、Java、Python、Go、C、C++、Rust、C#、Ruby、PHP、Swift、Kotlin、Scala、Dart、R、Lua、Luau…，Metal/CUDA 走 C++ 路徑）在編譯好的程式裡解析，每個檔案只跨界一次。抽取節點（function、class、method…）與邊（calls、imports、extends、implements…）。每個語言都要先在真實 repo 上證明與參考引擎<strong>逐位元組一致</strong>才出貨。</p>
+<p class="hint">剩下的語言（Svelte、Vue、Astro、Liquid、Delphi…）與 per-file 回退用可攜引擎執行同一套抽取邏輯，產出相同的圖。</p>
+
+<h3>② 儲存（Storage）</h3>
+<p>一切進本機 SQLite（<code>.codegraph/codegraph.db</code>），<code>node:sqlite</code> + WAL 模式，附 FTS5 全文搜尋。Rust kernel 產出的邊都驗證過 byte-for-byte，且自動擴充到機器能力：worker pool、parallel resolution、analysis cache 依實際核心數（container-aware）、可用 RAM、與專案實際解析成本來決定。</p>
+
+<h3>③ 解析（Resolution）</h3>
+<p>抽取後把引用解析成真正的連結：function call → 定義、import → 來源檔、class 繼承、以及<strong>框架特定模式</strong>（Express route、Laravel controller、Spring annotation…）。dynamic-dispatch 跳躍（callback、React re-render、interface → impl）是 grep 追不到的，CodeGraph 補上。</p>
+
+<h3>④ 自動同步（Auto-Sync）</h3>
+<p>MCP server 用原生 OS 檔案事件（FSEvents / inotify / ReadDirectoryChangesW）watch 專案，debounce（預設 2 秒）後做增量同步。你改程式，圖就更新，<strong>不用手動 re-run</strong>。細節見 <a href="auto-sync.html">自動同步機制</a>。</p>
+
+<h2>資料模型</h2>
+<table>
+  <tr><th>種類</th><th>內容</th></tr>
+  <tr><td>NodeKind</td><td><code>file</code> <code>module</code> <code>class</code> <code>struct</code> <code>interface</code> <code>trait</code> <code>protocol</code> <code>function</code> <code>method</code> <code>property</code> <code>field</code> <code>variable</code> <code>constant</code> <code>enum</code> <code>enum_member</code> <code>type_alias</code> <code>namespace</code> <code>parameter</code> <code>import</code> <code>export</code> <code>route</code> <code>component</code> <code>union</code></td></tr>
+  <tr><td>EdgeKind</td><td><code>contains</code> <code>calls</code> <code>imports</code> <code>exports</code> <code>extends</code> <code>implements</code> <code>references</code> <code>type_of</code> <code>returns</code> <code>instantiates</code> <code>overrides</code> <code>decorates</code></td></tr>
+</table>
+
+<h2>本站實測：真實數字</h2>
+<p>在 codegraph 自己的源碼上跑 <code>codegraph init</code>（v1.5.0）：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">dogfooding 實測</span></div>
+<pre><code>◆  Indexed 570 files
+●  <span class="ok">12,733 nodes, 44,903 edges in 1.7s</span>
+
+$ codegraph status  （節錄）
+  Backend:   node:sqlite — built-in (full WAL)
+  Journal:   wal
+Nodes by Kind:
+  function        2,706
+  import          2,304
+  method          1,850
+  class           206
+  route           16</code></pre>
+</div>
+<p class="hint">看到 <code>route: 16</code>——CodeGraph 在自己 repo 上也偵測到了 16 個框架路由節點。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：四階段各自做什麼、為什麼 Rust kernel 是「逐位元組驗證」出貨、NodeKind/EdgeKind 各列一兩個例子、以及「索引建一次、之後自動同步」的設計如何把 agent 的成本從每次探索變成一次建置。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

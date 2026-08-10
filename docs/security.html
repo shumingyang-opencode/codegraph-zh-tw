@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>隱私與安全 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 隱私與安全——100% 本機、telemetry 可關、verified releases、疑難排解。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>隱私、安全與驗證</h1>
+  <div class="subtitle">100% 本機 · 可關的 telemetry · 可驗證的發行</div>
+  <div class="badge-line">無 API key · 無外部服務 · SQLite only</div>
+</header>
+
+<div class="guide">
+
+<h2>100% 本機</h2>
+<p>資料不出機器。沒有 API key、沒有外部服務，只有 SQLite 資料庫（<code>.codegraph/codegraph.db</code>）。抽取是確定的——由 AST 決定，不是 LLM 摘要。</p>
+
+<h2>Telemetry（匿名，可關）</h2>
+<p>CodeGraph 收集<strong>匿名使用統計</strong>——哪些工具與指令被用、哪些語言被索引——用來決定語言/agent 支援要投哪。**絕不**含任何程式碼、路徑、檔名、符號名、查詢或 IP；使用量在本機聚合為每日總數後才送出，ingest 端點是 repo 內<strong>公開程式碼</strong>（telemetry-worker/）並強制文件欄位清單。安裝器會先問；任何時候可關：</p>
+<pre><code>codegraph telemetry off    # 或：CODEGRAPH_TELEMETRY=0，或 DO_NOT_TRACK=1</code></pre>
+<p class="hint"><code>TELEMETRY.md</code> 列出每個欄位、off-switches 與完整資料處理故事。</p>
+
+<h2>Verified releases（可驗證發行）</h2>
+<p>每個 artifact 都由公開 Release workflow（<code>.github/workflows/release.yml</code>）建與發——不是從筆電——並帶密碼學證明：</p>
+<ul>
+  <li><strong>npm 套件</strong>用 trusted publishing（OIDC，沒有可被偷的長期 npm token）發行，附 provenance attestation，把每個版本連到建它的確切 commit 與 workflow run。驗證：
+    <pre><code>npm audit signatures</code></pre>
+  </li>
+  <li><strong>GitHub Release bundles</strong>（與 <code>SHA256SUMS</code>）帶簽署的 build attestation（SLSA v1.0 Build Level 2）。驗證：
+    <pre><code>gh attestation verify codegraph-darwin-arm64.tar.gz -R colbymchenry/codegraph</code></pre>
+  </li>
+</ul>
+<p class="hint">2026 年 7 月之前發行的版本先於此 pipeline，不帶 attestation。</p>
+
+<h2>支援平台</h2>
+<table>
+  <tr><th>平台</th><th>架構</th><th>安裝</th></tr>
+  <tr><td>Windows</td><td>x64、arm64</td><td>PowerShell installer 或 npm</td></tr>
+  <tr><td>macOS</td><td>x64、arm64</td><td>shell installer 或 npm</td></tr>
+  <tr><td>Linux</td><td>x64、arm64</td><td>shell installer 或 npm</td></tr>
+</table>
+
+<h2>疑難排解</h2>
+<table>
+  <tr><th>症狀</th><th>解法</th></tr>
+  <tr><td>「CodeGraph not initialized」</td><td>先在專案目錄跑 <code>codegraph init</code>。</td></tr>
+  <tr><td>索引很慢</td><td>確認 <code>node_modules</code> 與其他大目錄被排除；用 <code>--quiet</code> 減輸出。</td></tr>
+  <tr><td>MCP <code>database is locked</code></td><td>新版用 node:sqlite WAL，並行讀不阻塞寫。老（pre-0.9）安裝重裝；<code>status</code> 顯示非 <code>wal</code> 時把專案移到本機磁碟。</td></tr>
+  <tr><td>MCP server 連不上</td><td>agent 自己啟動 server；確認專案已 init + 已索引（<code>codegraph status</code>）且路徑正確；重跑 <code>codegraph install</code> 重寫設定。</td></tr>
+  <tr><td><code>Transport closed</code></td><td>多半是 WSL2 + Windows 磁碟路徑的 local socket 不穩；設 <code>CODEGRAPH_NO_DAEMON=1</code>，或把專案移到 Linux-native 檔案系統。</td></tr>
+  <tr><td>缺少符號</td><td>等 auto-sync（幾秒）；或手動 <code>codegraph sync</code>。確認語言受支援、不在 gitignore / 預設排除目錄。</td></tr>
+  <tr><td>Windows / WSL 共用 checkout</td><td>別讓兩邊共用同一 <code>.codegraph/</code>；用 <code>CODEGRAPH_DIR=.codegraph-win</code> 給 Windows，WSL 留預設。</td></tr>
+</table>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：100% 本機的具體保證、telemetry 收集什麼不收集什麼（與三個 off 開關）、verified releases 的兩種驗證指令、以及幾個常見疑難的快速解法。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

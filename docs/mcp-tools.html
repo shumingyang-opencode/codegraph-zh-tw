@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>MCP 工具 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph MCP 工具全解——codegraph_explore 單一強工具、7 個預設隱藏工具、CODEGRAPH_MCP_TOOLS。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>MCP 工具全解</h1>
+  <div class="subtitle">codegraph_explore 一個就夠？——為什麼只暴露一個強工具是刻意的設計</div>
+  <div class="badge-line">codegraph serve --mcp · 無索引時不暴露工具 · CODEGRAPH_MCP_TOOLS 可重新啟用</div>
+</header>
+
+<div class="guide">
+
+<h2>CodeGraph 如何作為 MCP server</h2>
+<p>CodeGraph 以 <a href="https://modelcontextprotocol.io/">Model Context Protocol</a> server 形式運行。安裝器設定的 agent 會自動啟動它，你不用手動啟動：</p>
+<pre><code>codegraph serve --mcp</code></pre>
+<p>有 <code>.codegraph/</code> 索引時，agent 拿到下面的工具；<strong>沒有索引的 workspace</strong>，server 宣告 inactive 且<strong>不列任何工具</strong>——agent 照常用自己的內建工具，索引與否是你的決定。</p>
+
+<h2>預設單一工具：<code>codegraph_explore</code></h2>
+<p>預設只暴露<strong>一個工具</strong>。它是 Read 的等價物：丟給它自然語言問題或一堆符號/檔名，它回傳<strong>逐行編號、逐位元組對齊 on-disk 的原始碼</strong>（依檔案分組，與 Read 工具相同格式），加上之間的呼叫路徑（含 dynamic-dispatch 跳躍：callback、React re-render、JSX children——grep 追不到的那些）與一個「什麼依賴這些」的 blast-radius 摘要。<strong>一次呼叫通常就回答完整個問題。</strong></p>
+
+<details class="en-toggle">
+<summary>英文原文（官方 docs · mcp-server）</summary>
+<div><p>By default the server exposes a single tool, codegraph_explore. It's Read-equivalent: give it a natural-language question or a bag of symbol and file names, and it returns the verbatim, line-numbered source of the relevant symbols grouped by file — the same shape the Read tool gives you — plus the call paths between them (including dynamic-dispatch hops like callbacks, React re-render, and JSX children that grep can't follow) and a blast-radius summary of what depends on them.</p></div>
+</details>
+
+<div class="callout"><strong>為什麼刻意只暴露一個</strong>：實測顯示，一個瞄得準的工具比一整排窄工具更能引導 agent 直接答對（更少 mis-pick），而且每次 session 都省上下文。一個強工具也讓 agent 在回答問題與編輯程式時都會去用它。</div>
+
+<h2>其他 7 個工具（預設隱藏）</h2>
+<p>以下工具全部仍可用，只是預設<strong>不列出</strong>——它們回的東西已經內嵌在 <code>codegraph_explore</code> 的回應裡（blast-radius 區、關係圖、符號本體與 callee 清單）：</p>
+<table>
+  <tr><th>工具</th><th>用途</th></tr>
+  <tr><td><code>codegraph_node</code></td><td>單一符號的原始碼 + caller/callee 軌跡，或帶行號的整個檔案讀取（Read 對等）。模糊名稱會回傳每個 overload 的本體。</td></tr>
+  <tr><td><code>codegraph_search</code></td><td>依名稱在整個 codebase 找符號（只有位置）。</td></tr>
+  <tr><td><code>codegraph_callers</code></td><td>找誰呼叫某個函數。</td></tr>
+  <tr><td><code>codegraph_callees</code></td><td>找某個函數呼叫誰。</td></tr>
+  <tr><td><code>codegraph_impact</code></td><td>分析改一個符號會影響哪些程式。</td></tr>
+  <tr><td><code>codegraph_files</code></td><td>拿索引過的檔案結構（比掃描檔案系統快）。</td></tr>
+  <tr><td><code>codegraph_status</code></td><td>檢查索引健康度與統計。</td></tr>
+</table>
+<p>用 <code>CODEGRAPH_MCP_TOOLS</code> 環境變數重新啟用（逗號分隔的 allowlist，取代預設）：</p>
+<pre><code>CODEGRAPH_MCP_TOOLS=explore,node,search,callers</code></pre>
+<p>每個也都有 CLI 對應（<code>codegraph node</code> / <code>query</code> / <code>callers</code> / <code>callees</code> / <code>impact</code> / <code>files</code> / <code>status</code>），給腳本與非 MCP harness 用。</p>
+
+<h2>Agent 該怎麼用它</h2>
+<p>CodeGraph <em>就是</em> pre-built 搜尋索引。對「X 怎麼運作」「架構」「A 怎麼到 B」以及編輯中的問題，agent 應該用 <code>codegraph_explore</code> 答完就停，通常<strong>零檔案讀取</strong>。直接答 = 一到幾次呼叫；grep+Read 探索 = 幾十次。</p>
+<p>MCP server 會自動在 <code>initialize</code> response 把這份指引交給主 agent；sub-agent 與非 MCP harness 看不到那 response，所以安裝器另外在每個 agent 的 instructions 檔寫 marker-fenced 段落，指向 <code>codegraph explore</code> CLI 對等指令。</p>
+
+<h2>本站實測：explore 的真實輸出</h2>
+<p>對 codegraph 自己問「codegraph_explore 怎麼組出答案」（節錄）：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph explore 實測（節錄）</span></div>
+<pre><code>$ codegraph explore "how does codegraph_explore build its answer"
+**Exploration: how does codegraph_explore build its answer**
+Found 35 symbols across 2 files.
+
+**Blast radius — what depends on these ...**
+- `CodeGraph` (src/index.ts:139) — 136 callers in `__tests__/evaluation/runner.ts`,
+  `src/mcp/engine.ts`, `src/mcp/tools.ts`, `src/index.ts`; tests: ... +96
+
+**Relationships**
+instantiates:
+- init → CodeGraph   ·   initSync → CodeGraph
+- open → CodeGraph   ·   recreate → CodeGraph · openSync → CodeGraph
+calls:
+- constructor → wireLayers   ·   sync → sync   ·   watch → sync
+- open → sync                ·   init → indexAll · ... and 3 more
+
+**Source Code**
+> The code below is the verbatim, current on-disk source of these files ...</code></pre>
+</div>
+<p class="hint">完整輸出見 <a href="../worked/codegraph-source/dogfood.md">dogfood.md</a>。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼只暴露 codegraph_explore、7 個隱藏工具各自做什麼、如何用 CODEGRAPH_MCP_TOOLS 重新啟用、以及「無索引時 server 不列工具」的設計意義。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

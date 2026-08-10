@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>iOS / RN 跨語言橋接 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 混合 iOS / React Native / Expo 跨語言橋接——Swift↔ObjC、RN bridge、TurboModules、Fabric。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>混合 iOS / React Native / Expo 橋接</h1>
+  <div class="subtitle">呼叫路徑跨語言邊界——不再是「Swift↔ObjC 斷在 static parsing」</div>
+  <div class="badge-line">8 種邊界 · 全部標註 provenance:'heuristic' + synthesizedBy channel</div>
+</header>
+
+<div class="guide">
+
+<h2>問題</h2>
+<p>真實的 iOS / React Native codebase 橫跨多種語言——Swift caller 呼叫被自動橋接的 Objective-C selector、JS 檔經由 RN bridge 呼叫 native module、JSX component 委派給 native view manager。純 tree-sitter 抽取在每個語言邊界就斷了。CodeGraph 把它們接起來，讓 <code>codegraph_explore</code> 端到端連通這些流——call path 與 blast radius 跨過邊界，而不是停在邊界。</p>
+
+<h2>8 種邊界</h2>
+<table>
+  <tr><th>邊界</th><th>JS / Swift 側</th><th>Native 側</th><th>做法</th></tr>
+  <tr><td><strong>Swift → ObjC</strong></td><td>Swift <code>obj.foo(bar:)</code></td><td>ObjC selector <code>-fooWithBar:</code></td><td><code>@objc</code> auto-bridging 規則（含 init/property/protocol 形式）+ Cocoa preposition 前綴（<code>With</code>/<code>For</code>/<code>By</code>/<code>In</code>/<code>On</code>/<code>At</code>…）</td></tr>
+  <tr><td><strong>ObjC → Swift</strong></td><td>ObjC <code>[obj fooWithBar:]</code></td><td>Swift <code>@objc func foo(bar:)</code></td><td>Reverse-bridge 名稱候選；從原始碼驗證 <code>@objc</code> 暴露</td></tr>
+  <tr><td><strong>RN legacy bridge</strong></td><td>JS <code>NativeModules.X.fn(...)</code></td><td>ObjC <code>RCT_EXPORT_METHOD</code>/<code>RCT_REMAP_METHOD</code> · Java/Kotlin <code>@ReactMethod</code></td><td>解析 macro/annotation 宣告，建 JS-name → native-method map</td></tr>
+  <tr><td><strong>RN TurboModules</strong></td><td>JS <code>import M from './NativeM'; M.fn(...)</code></td><td>符合 Codegen spec 的 native impl</td><td>把 <code>Native&lt;X&gt;.ts</code> spec interface 當 ground truth</td></tr>
+  <tr><td><strong>RN native → JS events</strong></td><td>JS <code>new NativeEventEmitter(...).addListener('e', cb)</code></td><td>ObjC <code>[self sendEventWithName:@"e" body:...]</code> · Swift <code>sendEvent(withName: "e", ...)</code> · Java/Kotlin <code>.emit("e", ...)</code></td><td>依字面 event name 合成跨語言事件通道</td></tr>
+  <tr><td><strong>Expo Modules</strong></td><td>JS <code>requireNativeModule('X').fn(...)</code></td><td>Swift / Kotlin <code>Module { Name("X"); AsyncFunction("fn") { ... } }</code></td><td>解析 Expo DSL 字面值；synthetic method 節點用既有 name-match 解析</td></tr>
+  <tr><td><strong>Fabric view components</strong></td><td>JSX <code>&lt;MyView prop={v}/&gt;</code></td><td>TS Codegen spec + native impl class</td><td>Spec → <code>component</code> 節點；慣例名稱+suffix（<code>View</code>/<code>ComponentView</code>/<code>Manager</code>/<code>ViewManager</code>）橋到 native</td></tr>
+  <tr><td><strong>Legacy Paper view managers</strong></td><td>JSX <code>&lt;MyView prop={v}/&gt;</code></td><td>ObjC <code>RCT_EXPORT_VIEW_PROPERTY</code> · Java/Kotlin <code>@ReactProp</code></td><td>與 Fabric 相同——Paper 時代宣告也產 <code>component</code> + <code>property</code> 節點</td></tr>
+</table>
+
+<h2>可追溯性</h2>
+<p>每個 bridge 產出的邊都標 <code>provenance:'heuristic'</code>，且 <code>metadata.synthesizedBy:</code> 設為穩定 channel 名（如 <code>swift-objc-bridge</code>、<code>rn-event-channel</code>、<code>fabric-native-impl</code>、<code>expo-module-extract</code>）——agent 一眼就能看出某個 hop 是怎麼進圖的。</p>
+
+<h2>已在真實 codebase 驗證</h2>
+<table>
+  <tr><th>Bridge</th><th>Small</th><th>Medium</th><th>Large</th></tr>
+  <tr><td>Swift ↔ ObjC</td><td>Charts</td><td>realm-swift</td><td>Wikipedia-iOS</td></tr>
+  <tr><td>RN legacy bridge</td><td>AsyncStorage</td><td>react-native-svg</td><td>react-native-firebase</td></tr>
+  <tr><td>RN native → JS events</td><td>RNGeolocation</td><td>—</td><td>react-native-firebase</td></tr>
+  <tr><td>Expo Modules</td><td>expo-haptics</td><td>expo-camera</td><td>expo SDK sweep（7 packages）</td></tr>
+  <tr><td>Fabric / Paper views</td><td>react-native-segmented-control</td><td>react-native-screens</td><td>react-native-skia</td></tr>
+</table>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼 tree-sitter 在語言邊界斷流、Swift↔ObjC 與 RN bridge 各自靠什麼規則跨界、以及 synthesizedBy channel 對「agent 判斷 hop 可信度」的價值。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

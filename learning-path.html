@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>學習路線 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 學習路線——從安裝到讀 TypeScript/Rust 源碼的分層路線。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="index.html">首頁</a>
+  <a href="map.html">概念地圖</a>
+  <a href="learning-path.html">學習路線</a>
+  <a href="install.html">安裝指南</a>
+  <a href="docs/index.html">文件教學</a>
+  <a href="docs/code/index.html">程式碼對照</a>
+  <a href="docs/worked.html">實作案例</a>
+  <a href="about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 首頁</a></div>
+<header>
+  <h1>CodeGraph 學習路線</h1>
+  <div class="subtitle">L0 → L4：從「裝好」到「讀懂整個 repo」的分層路線</div>
+  <div class="badge-line">每一層都是可點卡片，循序漸進或直接跳到你有興趣的層級</div>
+</header>
+
+<div class="guide">
+
+<div class="level lv-emerald">
+  <div class="level-head"><span class="level-badge">L0 · 認識與安裝</span><span class="level-title">先把它裝起來</span><span class="level-sub">5–10 分鐘</span></div>
+  <div class="card-grid">
+    <a class="card" href="install.html"><span class="c-name">安裝指南</span><span class="c-zh">一行指令（shell / PowerShell / npm），免 Node.js，抓對應 OS 的 build。</span><span class="c-tags"><span class="c-tag">macOS</span><span class="c-tag">Linux</span><span class="c-tag">Windows</span><span class="c-tag">npm</span></span></a>
+    <a class="card" href="docs/mcp-tools.html"><span class="c-name">MCP 工具總覽</span><span class="c-zh">先知道 codegraph_explore 一次能回你什麼：原始碼 + 呼叫路徑 + 影響範圍。</span><span class="c-tags"><span class="c-tag">MCP</span><span class="c-tag">explore</span></span></a>
+    <a class="card" href="map.html"><span class="c-name">概念地圖</span><span class="c-zh">先用 5 分鐘把全貌看一遍，建立詞彙表。</span><span class="c-tags"><span class="c-tag">地圖</span></span></a>
+  </div>
+</div>
+
+<div class="level lv-cyan">
+  <div class="level-head"><span class="level-badge">L1 · 跑起來</span><span class="level-title">在專案上建圖並用 CLI 查詢</span><span class="level-sub">20–30 分鐘</span></div>
+  <div class="card-grid">
+    <a class="card" href="docs/cli.html"><span class="c-name">CLI 指令參考</span><span class="c-zh">codegraph init / index / sync / status / query / explore / node / impact / affected…</span><span class="c-tags"><span class="c-tag">CLI</span></span></a>
+    <a class="card" href="docs/worked.html"><span class="c-name">實作案例</span><span class="c-zh">看本站用 codegraph 自跑它的源碼：570 檔 → 12,733 節點，1.7 秒。</span><span class="c-tags"><span class="c-tag">dogfooding</span></span></a>
+    <a class="card" href="docs/how-it-works.html"><span class="c-name">運作原理</span><span class="c-zh">抽取 → 儲存 → 解析 → 自動同步四階段，看懂它在背後做什麼。</span><span class="c-tags"><span class="c-tag">原理</span></span></a>
+  </div>
+</div>
+
+<div class="level lv-amber">
+  <div class="level-head"><span class="level-badge">L2 · 讀圖</span><span class="level-title">善用進階能力</span><span class="level-sub">1–2 小時</span></div>
+  <div class="card-grid">
+    <a class="card" href="docs/auto-sync.html"><span class="c-name">自動同步機制</span><span class="c-zh">watcher、debounce、staleness banner、連線時 catch-up——圖永遠是新的。</span><span class="c-tags"><span class="c-tag">watcher</span><span class="c-tag">sync</span></span></a>
+    <a class="card" href="docs/framework-routes.html"><span class="c-name">框架感知路由</span><span class="c-zh">Django/Flask/FastAPI/Express/NestJS/Spring…17 框架的 URL ↔ handler 連結。</span><span class="c-tags"><span class="c-tag">routes</span><span class="c-tag">17 frameworks</span></span></a>
+    <a class="card" href="docs/ios-rn-bridging.html"><span class="c-name">iOS / RN 橋接</span><span class="c-zh">Swift↔ObjC、RN bridge、TurboModules、Expo——跨語言流不再斷在語言邊界。</span><span class="c-tags"><span class="c-tag">iOS</span><span class="c-tag">React Native</span></span></a>
+    <a class="card" href="docs/benchmarks.html"><span class="c-name">效能基準</span><span class="c-zh">官方 7 repo 的 WITH/WITHOUT 對照，與「殘留上下文」的誠實取捨。</span><span class="c-tags"><span class="c-tag">benchmark</span></span></a>
+  </div>
+</div>
+
+<div class="level lv-fuchsia">
+  <div class="level-head"><span class="level-badge">L3 · 讀原理</span><span class="level-title">理解設計與設定</span><span class="level-sub">1–2 小時</span></div>
+  <div class="card-grid">
+    <a class="card" href="docs/architecture.html"><span class="c-name">架構總覽</span><span class="c-zh">src/ 各模組職責表：db / extraction / resolution / graph / context / mcp / installer…</span><span class="c-tags"><span class="c-tag">架構</span></span></a>
+    <a class="card" href="docs/config.html"><span class="c-name">設定</span><span class="c-zh">codegraph.json：exclude / include / extensions 自訂對映，零設定是預設。</span><span class="c-tags"><span class="c-tag">config</span></span></a>
+    <a class="card" href="docs/library.html"><span class="c-name">Library 用法</span><span class="c-zh">在你自己程式裡嵌入 CodeGraph class：init / indexAll / searchNodes / buildContext。</span><span class="c-tags"><span class="c-tag">SDK</span></span></a>
+    <a class="card" href="docs/security.html"><span class="c-name">隱私與安全</span><span class="c-zh">100% 本機、telemetry 可關、verified releases 簽署與證明。</span><span class="c-tags"><span class="c-tag">privacy</span><span class="c-tag">telemetry</span></span></a>
+  </div>
+</div>
+
+<div class="level lv-violet">
+  <div class="level-head"><span class="level-badge">L4 · 讀源碼</span><span class="level-title">深入 codegraph 內部</span><span class="level-sub">進階</span></div>
+  <div class="card-grid">
+    <a class="card" href="docs/code/index.html"><span class="c-name">程式碼對照</span><span class="c-zh">逐函數 <code>&lt;details&gt;</code> 講解：CodeGraph class、SQLite、extraction、resolution、graph、context、mcp、installer、cli、Rust kernel。</span><span class="c-tags"><span class="c-tag">10 頁</span></span></a>
+    <a class="card" href="docs/case/codegraph-source.html"><span class="c-name">案例：分析 codegraph 自己</span><span class="c-zh">graphify 互動圖（7,987 節點）+ codegraph 自跑真實輸出。</span><span class="c-tags"><span class="c-tag">meta</span><span class="c-tag">互動圖</span></span></a>
+    <a class="card" href="docs/worked.html"><span class="c-name">重現步驟</span><span class="c-zh">照著「我們怎麼跑的」自己重跑一遍完整流程。</span><span class="c-tags"><span class="c-tag">可重現</span></span></a>
+  </div>
+</div>
+
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/mcp · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/mcp MCP server：MCPServer、tools、transport、server-instructions。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/mcp — MCP server</h1>
+  <div class="subtitle">agent 怎麼跟圖對話：單一工具 + 自動傳遞的使用指引</div>
+  <div class="badge-line">檔案：<code>src/mcp/</code> · <code>server-instructions.ts</code> 是主 agent 指引的單一來源</div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>MCP server 把 CodeGraph 暴露給 agent。兩個關鍵設計：<strong>預設只列 <code>codegraph_explore</code></strong>（其它 7 個工具可用但不列出），以及<strong>使用指引直接塞進 MCP <code>initialize</code> response</strong>——主 agent 不用看文件就知道怎麼用。sub-agent 與非 MCP harness 看不到那個 response，所以安裝器另寫 marker-fenced 段落進 instructions 檔（見 <a href="installer.html">installer</a>）。</p>
+
+<hr>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">server-instructions.ts</span> <span class="fn-tag">src/mcp/</span><span class="fn-one-liner">MCP initialize 回傳的使用指引——主 agent 的單一來源。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>內容重點：結構性問題直接答（圖就是 pre-built 索引，grep/read 是重複做工）；<code>codegraph_explore</code> 幾乎什麼都能用；相信結果別再 grep 驗證；編輯後看 staleness banner。README 說「The exact text is src/mcp/server-instructions.ts — the single source of truth for the main agent」，所以它必須與 user-facing tool guidance 保持同步（CLAUDE.md 特別註記）。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">tools.ts / engine.ts</span> <span class="fn-tag">src/mcp/</span><span class="fn-one-liner">工具定義與實作（explore 的組裝 + 7 個薄工具）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>tools.ts</code> 定義工具清單與 <code>CODEGRAPH_MCP_TOOLS</code> allowlist 邏輯；<code>engine.ts</code> 組 explore 的答案（用 <a href="context.html">ContextBuilder</a> + <a href="graph.html">traverser</a>）。7 個未列工具回的東西已內嵌在 explore 回應裡。projectPath 參數讓「server 自己 root 沒有索引」時也能查別的專案。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">transport / daemon 連線</span> <span class="fn-tag">src/mcp/ + src/sync/</span><span class="fn-one-liner">stdio transport + 共享背景 server（local socket）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>agent 以 stdio 啟動 server。<code>daemon</code> 機制用 local socket 讓多個 session 共享一個背景 server（省資源）；WSL2 / Windows 磁碟路徑上 socket 不可靠時，server fallback 為 in-process 服務。<code>CODEGRAPH_NO_DAEMON=1</code> 強制每個 session 自己跑（見 <a href="../security.html">疑難排解</a>）。connect-time catch-up 在每次（重）連線時做快速對帳（見 <a href="../auto-sync.html">自動同步</a>）。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">staleness banner / pending files</span> <span class="fn-tag">src/mcp/</span><span class="fn-one-liner">debounce 窗口內，把「未入索引的檔」誠實告訴 agent。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>explore 回應前檢查 <code>CodeGraph.getPendingFiles()</code>（見 <a href="main.html">main</a>）：引用到 pending 檔 → 前置 <code>⚠️</code> banner 叫 agent 直接 Read；沒引用的 pending 檔 → 小 footer。已用 Claude Code 驗證 agent 會照做。</p>
+</div>
+</div>
+</details>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼只有 explore 被列（其它工具已內嵌）、server-instructions 為什麼要與工具指引同步、daemon/socket 的 fallback 邏輯、以及 staleness banner 的資料來源。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

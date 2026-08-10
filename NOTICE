@@ -1,0 +1,39 @@
+# NOTICE
+
+## codegraph-zh-tw — 非官方繁體中文教學站
+
+This repository is a **third-party, unofficial Traditional Chinese teaching site**
+for [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph).
+
+Upstream project: `codegraph`
+Copyright (c) 2026 Colby Mchenry
+License: MIT (see `LICENSE`, copied verbatim from upstream)
+
+本站為第三方社群教學站，**與 Colby Mchenry 無關**，不代表 codegraph 官方立場。
+
+## What is copied from upstream
+
+- `LICENSE` — MIT 全文，照抄自上游 `colbymchenry/codegraph`（`Copyright (c) 2026 Colby Mchenry`）。
+- 網站中所有引用的上游原始碼片段、文件摘錄均保留上游出處標註。
+- 程式碼片段屬 MIT「substantial portions」，依 MIT 要求保留版權與許可聲明。
+
+## What is original to this repository
+
+- 本站的中文解說、教學文章、網站排版（HTML/CSS/JS）為本站原創內容，
+  同樣以 **MIT License** 釋出（見 `LICENSE`）。
+
+## Graphify 產出（worked/codegraph-source/）
+
+- `worked/codegraph-source/` 內的互動知識圖譜（`graph.html` / `graph-zh.html`）與
+  `GRAPH_REPORT.md` 由 [graphify](https://github.com/Graphify-Labs/graphify)（Apache-2.0）
+  對上游 `codegraph` 的 `src/` + `codegraph-kernel/src/` 掃描產生，屬衍生呈現，非上游產品本身。
+
+## CodeGraph 自跑輸出（dogfooding）
+
+- `worked/codegraph-source/dogfood.md` 與教學頁中的終端輸出，為本機實際安裝並運行
+  `@colbymchenry/codegraph`（MIT）於上游源碼所得的輸出摘錄，僅供教學說明。
+
+## 商標
+
+codegraph 與 Colby Mchenry 為其各自權利人所有。本站僅在「描述性／教學」語境
+使用該名稱，未經背書，亦不主張任何商標權。

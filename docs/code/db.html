@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/db · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/db SQLite 層：node:sqlite、DatabaseConnection、QueryBuilder、schema.sql、WAL + FTS5。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/db — SQLite 層</h1>
+  <div class="subtitle">Node 內建 node:sqlite + WAL + FTS5——無原生 build、無 wasm fallback</div>
+  <div class="badge-line">檔案：<code>src/db/schema.sql</code> · <code>index.ts</code> · <code>queries.ts</code> · <code>sqlite-adapter.ts</code> · <code>wal-valve.ts</code></div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>CodeGraph 用 Node 內建的 <code>node:sqlite</code>（<code>DatabaseSync</code>）——真正的 SQLite，WAL + FTS5，穿一層 thin better-sqlite3 形狀的 adapter。bundle runtime 永遠帶 Node ≥22.5，所以 <code>node:sqlite</code> 一定可用：<strong>沒有原生 build step、沒有 wasm fallback</strong>。<code>codegraph status</code> 會回報 live backend（<code>node-sqlite</code>，也是唯一 backend）。資料放 <code>.codegraph/codegraph.db</code>。</p>
+
+<hr>
+
+<h2>1. Schema（schema.sql）</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">nodes / edges / files 表</span> <span class="fn-tag">schema.sql</span><span class="fn-one-liner">核心三表：符號、關係、檔案。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>nodes</code> 表欄位範例：<code>id</code>（PK）、<code>kind</code>、<code>name</code>、<code>qualified_name</code>、<code>file_path</code>、<code>language</code>、<code>start_line/end_line/start_column/end_column</code>、<code>docstring</code>、<code>signature</code>、<code>visibility</code>、<code>is_exported/is_async/is_static/is_abstract</code>、<code>decorators</code>（JSON）、<code>type_parameters</code>（JSON）、<code>return_type</code>、<code>updated_at</code>。</p>
+<p><code>edges</code>：<code>source</code> → <code>target</code>、<code>kind</code>、<code>metadata</code>（JSON）。另有 schema_versions 追蹤 migration。</p>
+<div class="anno-para"><strong>教學重點</strong>：位置欄位（start/end line+column）讓「逐位元組對齊 on-disk 的原始碼」成為可能——explore 可以直接把符號的原始碼切出來。return_type 欄位是 receiver-type inference（C++ method return → 呼叫者型別推斷）的基礎。</div>
+</div>
+</div>
+</details>
+
+<h2>2. DatabaseConnection / QueryBuilder</h2>
+
+<details class="fn-block">
+<summary><span class="fn-name">DatabaseConnection.initialize / open</span> <span class="fn-tag">src/db/index.ts</span><span class="fn-one-liner">建庫 / 開庫，含 migration 與 FTS rebuild。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>initialize</code> 建 schema + 建 FTS 表 + 插 schema_versions；<code>open</code> 開既有庫並跑 migration。WAL 模式設定（<code>journal_mode=WAL</code>）在這裡——這就是「並行讀取永不阻塞在 writer」的來源。`isReplacedOnDisk()` 是 <code>reopenIfReplaced</code>（src/index.ts）偵測「.codegraph 被刪重建」用的。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">QueryBuilder</span> <span class="fn-tag">src/db/queries.ts</span><span class="fn-one-liner">全部 prepared statements——高階查詢的單一 SQL 來源。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>所有底層 SQL（找節點、找邊、unresolved refs、metadata、FTS 查詢…）集中在此，用 prepared statements 快取。<code>setProjectNameTokens</code>（把專案名從搜尋 ranking 降權，因為它不是 symbol）也在這裡——對應 src/index.ts 的 <code>wireLayers</code>。</p>
+</div>
+</div>
+</details>
+
+<h2>3. WAL 管理</h2>
+
+<details class="fn-block">
+<summary><span class="fn-name">WalCheckpointValve</span> <span class="fn-tag">src/db/wal-valve.ts</span><span class="fn-one-liner">背景被動 checkpoint，把 WAL 成長導向磁碟而不阻塞 writer。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>indexAll/sync 大寫入時，把 autocheckpoint interval 設 0（關掉同步內建 checkpoint），改用 valve 在 worker thread 做 PASSIVE checkpoint——writer 永遠不卡。<code>foldNow()</code> 在「大量寫入後、主執行緒要讀之前」強制折疊（收尾）。這解決了 #1231 的病理：WAL 在 default 1000-page interval 下重寫熱頁，HDD 上 bulk index 從 19 分鐘變 45 秒。</p>
+</div>
+</div>
+</details>
+
+<h2>4. FTS5 全文搜尋</h2>
+
+<details class="fn-block">
+<summary><span class="fn-name">nodes_fts</span> <span class="fn-tag">schema.sql / bulk load</span><span class="fn-one-liner">依名稱瞬間找程式——FTS5 + 延遲重建。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>FTS5 表讓 <code>codegraph query</code> / <code>searchNodes</code> 能依名稱/片段瞬間搜尋。indexAll 用 <code>beginBulkNodeLoad()</code>/<code>endBulkNodeLoad()</code>：大量插入期間<strong>先丟掉 per-row FTS trigger，最後從 nodes 表重建一次</strong>——把插入成本從每行都同步改成一次重建。crash 在窗口內的下次 open 時自癒。</p>
+</div>
+</div>
+</details>
+
+<h2>5. 本站實測對照</h2>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph status（節錄）</span></div>
+<pre><code>Index Statistics:
+  Files:     570
+  Nodes:     12,733
+  Edges:     44,903
+  DB Size:   53.30 MB
+  Backend:   <span class="ok">node:sqlite — built-in (full WAL)</span>
+  Journal:   wal</code></pre>
+</div>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：node:sqlite 為何免 build、nodes/edges 表的關鍵欄位、WAL 延遲 checkpoint 的動機（#1231）、FTS 延遲重建的做法、以及 status 顯示 backend 的意義。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

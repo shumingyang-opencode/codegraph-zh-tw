@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>架構總覽 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 架構總覽——src/ 各模組職責表：db、extraction、resolution、graph、context、search、sync、mcp、installer、bin。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>CodeGraph 架構總覽</h1>
+  <div class="subtitle">分層 pipeline + 各模組職責——讀源碼前的導航圖</div>
+</header>
+
+<div class="guide">
+
+<h2>分層 Pipeline</h2>
+<pre><code>files → ExtractionOrchestrator (tree-sitter) → DB (nodes/edges/files)
+               ↓
+        ReferenceResolver (imports, name-matching, framework patterns)
+               ↓
+        GraphQueryManager / GraphTraverser (callers, callees, impact)
+               ↓
+        ContextBuilder (markdown/JSON for AI consumption)</code></pre>
+
+<p>公開 API 面是 <code>src/index.ts</code> 的 <code>CodeGraph</code> class——把各層接起來並 re-export 型別。Library 使用者只碰這支檔案；MCP server 與 CLI 也驅動同一支。詳見 <a href="code/main.html">程式碼對照 · CodeGraph class</a>。</p>
+
+<h2>模組職責表</h2>
+<table>
+  <tr><th>模組</th><th>職責</th><th>教學頁</th></tr>
+  <tr><td><code>src/index.ts</code></td><td><code>CodeGraph</code> class：init/open/close、indexAll、sync、searchNodes、getCallers/Callees、getImpactRadius、buildContext、watch/unwatch</td><td><a href="code/main.html">main</a></td></tr>
+  <tr><td><code>src/db/</code></td><td><code>DatabaseConnection</code>、<code>QueryBuilder</code>（prepared statements）、schema.sql、sqlite-adapter；Node 內建 <code>node:sqlite</code>（DatabaseSync）+ WAL + FTS5，無原生 build</td><td><a href="code/db.html">db</a></td></tr>
+  <tr><td><code>src/extraction/</code></td><td><code>ExtractionOrchestrator</code>、tree-sitter 包裝、per-language extractors（<code>languages/</code>）、Svelte/Vue/Liquid/DFM 等獨立 extractor；<code>parse-worker.ts</code> 主執行緒外解析</td><td><a href="code/extraction.html">extraction</a></td></tr>
+  <tr><td><code>codegraph-kernel/</code></td><td>Rust 原生解析 kernel（20 語言），逐位元組驗證對齊參考引擎；無 prebuilt 平台或語法錯誤自動 per-file 回退</td><td><a href="code/extraction.html">extraction</a></td></tr>
+  <tr><td><code>src/resolution/</code></td><td><code>ReferenceResolver</code> 調度 import-resolver（含 tsconfig path aliases + cargo workspace）、name-matcher、<code>frameworks/</code>（Express、Laravel、Rails、FastAPI、Django、Flask、Spring、Gin、Axum…）產 <code>route</code> 節點與 <code>references</code> 邊</td><td><a href="code/resolution.html">resolution</a></td></tr>
+  <tr><td><code>src/graph/</code></td><td><code>GraphTraverser</code>（BFS/DFS、影響半徑、路徑搜尋）與 <code>GraphQueryManager</code>（高階查詢）</td><td><a href="code/graph.html">graph</a></td></tr>
+  <tr><td><code>src/context/</code></td><td><code>ContextBuilder</code> + markdown/JSON 格式化輸出</td><td><a href="code/context.html">context</a></td></tr>
+  <tr><td><code>src/search/</code></td><td>FTS5 全文搜尋的查詢解析與 helper</td><td><a href="code/db.html">db</a></td></tr>
+  <tr><td><code>src/sync/</code></td><td><code>FileWatcher</code>（原生 FSEvents/inotify/RDCW）debounce + filter、git-hook helpers</td><td><a href="auto-sync.html">auto-sync</a></td></tr>
+  <tr><td><code>src/mcp/</code></td><td>MCP server（MCPServer、tools、transport）；<code>server-instructions.ts</code> 是 initialize response 的指引來源</td><td><a href="code/mcp.html">mcp</a></td></tr>
+  <tr><td><code>src/installer/</code></td><td>多 agent 安裝器；<code>targets/registry.ts</code> 列全部 agent，新增一個 agent = 一個新檔案 + registry 一列</td><td><a href="code/installer.html">installer</a></td></tr>
+  <tr><td><code>src/bin/codegraph.ts</code></td><td>CLI（commander）：install、init、uninit、index、sync、status、query、files、context、affected、serve --mcp</td><td><a href="code/cli.html">cli</a></td></tr>
+  <tr><td><code>src/telemetry/</code></td><td>匿名使用統計（聚合、可關）</td><td><a href="security.html">security</a></td></tr>
+</table>
+
+<h2>安裝器架構</h2>
+<p>安裝器是 <code>codegraph install</code>（以及裸 <code>codegraph</code> / <code>npx @colbymchenry/codegraph</code>）的入口。目前 targets：<code>claude.ts</code>、<code>cursor.ts</code>、<code>codex.ts</code>、<code>opencode.ts</code> 等 9 個（含 Copilot 三種 surface）。opencode 讀 <code>opencode.jsonc</code>（偏好既有 .jsonc，fallback .json，greenfield 建 .jsonc）；編輯用 <code>jsonc-parser</code> 做到 surgical，使用者註解與排版在 re-install/uninstall round-trip 後保留。</p>
+
+<h2>設計要點</h2>
+<ul>
+  <li><strong>單一入口</strong>：CLI、MCP server、library 全部驅動同一個 <code>CodeGraph</code> class。</li>
+  <li><strong>零設定</strong>：語言支援依副檔名自動；不寫 codegraph.json 也能用（見 <a href="config.html">設定</a>）。</li>
+  <li><strong>確定性</strong>：抽取由 AST 決定，不是 LLM 摘要。</li>
+  <li><strong>Rust 邊界</strong>：一個檔案只跨界一次，20 語言原生解析。</li>
+</ul>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：分層 pipeline 的四層、CodeGraph class 是唯一公開入口、新增一個 agent target 只需「一個新檔案 + registry 一列」、以及 Rust kernel 與可攜引擎的關係。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

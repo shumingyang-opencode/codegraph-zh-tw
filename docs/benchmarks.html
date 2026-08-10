@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>效能基準 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 效能基準——官方 7 repo WITH/WITHOUT 對照，與殘留上下文佔用的誠實取捨。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>效能基準</h1>
+  <div class="subtitle">WITH vs WITHOUT——「省成本」是真的，但「殘留上下文佔用更多」也是真的</div>
+  <div class="badge-line">7 個真實開源 repo · 7 種語言 · 中位數 4 runs/arm · 2026-08-05 重測（Claude Opus 4.8）</div>
+</header>
+
+<div class="guide">
+
+<h2>結論先講</h2>
+<div class="callout"><strong>通用勝利</strong>：每個 repo、每個規模——<strong>88% 更少工具呼叫 · 53% 更快 · 62% 更少 token · 44% 更便宜 · 檔案讀取七個 repo 全歸零</strong>。</div>
+
+<p>有索引時，agent 用 1–4 次 <code>codegraph_explore</code> 呼叫就答完並停止；沒有時，agent 把預算燒在 discovery——最多 <strong>43 次工具呼叫、19 次檔案讀取</strong>去重新推導圖譜早就知道的東西。每個 repo 都更快：最窄的問題快 35%，最寬的快 3.6×。</p>
+
+<h2>七個 repo 對照（中位數，WITH vs WITHOUT）</h2>
+<table>
+  <tr><th>Codebase</th><th>語言</th><th>工具呼叫</th><th>時間</th><th>檔案讀取</th><th>Token</th><th>成本</th></tr>
+  <tr><td><strong>VS Code</strong></td><td>TypeScript · ~11k 檔</td><td><strong>2 vs 28</strong></td><td><strong>2.2× 快</strong>（58s vs 2m10s）</td><td><strong>0</strong> vs 12</td><td>77% 少</td><td>71% 省</td></tr>
+  <tr><td><strong>Excalidraw</strong></td><td>TypeScript · ~640</td><td><strong>2 vs 43</strong></td><td><strong>3.6× 快</strong>（45s vs 2m42s）</td><td><strong>0</strong> vs 18</td><td>84% 少</td><td>78% 省</td></tr>
+  <tr><td><strong>Django</strong></td><td>Python · ~3k</td><td>3 vs 14</td><td>35% 快</td><td><strong>0</strong> vs 8.5</td><td>41% 少</td><td>13% 省¹</td></tr>
+  <tr><td><strong>Tokio</strong></td><td>Rust · ~790</td><td>3 vs 29</td><td><strong>2.6× 快</strong></td><td><strong>0</strong> vs 19</td><td>65% 少</td><td>64% 省</td></tr>
+  <tr><td><strong>OkHttp</strong></td><td>Java · ~645</td><td>1 vs 6</td><td>43% 快</td><td><strong>0</strong> vs 2</td><td>54% 少</td><td>21% 省</td></tr>
+  <tr><td><strong>Gin</strong></td><td>Go · ~110</td><td>1 vs 7</td><td>39% 快</td><td><strong>0</strong> vs 4</td><td>52% 少</td><td>~even¹</td></tr>
+  <tr><td><strong>Alamofire</strong></td><td>Swift · ~110</td><td>4 vs 33</td><td><strong>2.6× 快</strong></td><td><strong>0</strong> vs 16.5</td><td>59% 少</td><td>57% 省</td></tr>
+</table>
+<p class="hint">¹ 成本跟「問題需要多少 discovery」有關，比其它欄波動大：需 28–43 次工具呼叫的 repo 省 57–78%，Django 14 次、Gin 7 次就答到的只省 13% 或打平。WITH arm 仍只用 3 / 1 次呼叫、零檔案讀取。</p>
+
+<h2>方法論（誠實的部分）</h2>
+<ul>
+  <li>每 arm 是 <code>claude -p</code>（Claude Opus 4.8）headless 跑，<code>--strict-mcp-config</code>：WITH = 啟用 CodeGraph MCP；WITHOUT = 空 MCP config。內建 Read/Grep/Bash 兩邊都有。同問題 4 runs/arm，取中位數。</li>
+  <li><strong><code>codegraph</code> CLI 兩邊都封鎖</strong>——sanitized PATH + PreToolUse hook 拒絕任何 Bash 呼叫 CLI（WITHOUT 也封）。沒封的話，WITHOUT agent 會自己找到 CLI 用 Bash 呼叫（28 次跑中 26 次），讓對照失真。本次 28 次 WITHOUT 全部被封、0 污染。</li>
+  <li>repo 以 <code>--depth 1</code> clone，由同一份 CodeGraph build 索引。</li>
+</ul>
+
+<h2>但代價也是真的：殘留上下文佔用</h2>
+<div class="callout warn"><strong>誠實取捨</strong>：以上數字量的是 <em>throughput</em>（處理的 token、呼叫的工具、花的錢）。若量「session 結束後 context window 裡還剩下什麼」，CodeGraph 反而<strong>更多</strong>——同樣七 repo 多輪 session，CodeGraph 的回應在結束時留下約 <strong>80% 更多</strong>的 retrieval context（VS Code 上 67k vs 18k token）。機制正是它快的原因：CodeGraph 回傳一坨 dense、逐字的 payload，答完問題後就留在 window 裡；grep-and-read agent 則 churn 很多會被逐出的小結果。<strong>處理較少 token 與較大常駐 footprint 同時為真。</strong>小窗口跑長 session 時要把這個算進預算。</div>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：七 repo 的通用勝利數字、為什麼「成本」欄比其他欄波動大、CLI 封鎖對對照可信度的重要性、以及殘留上下文佔用的誠實取捨。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

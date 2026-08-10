@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>設定 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 設定——codegraph.json 的 exclude、include、extensions 自訂對映。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>設定</h1>
+  <div class="subtitle">零設定是預設——唯一的選擇性檔是自訂副檔名對映與排除規則</div>
+  <div class="badge-line">codegraph.json（專案根目錄）· gitignore 優先 · 內建排除不可覆蓋</div>
+</header>
+
+<div class="guide">
+
+<h2>零設定預設</h2>
+<p>CodeGraph 開箱即<strong>零設定</strong>：語言支援依副檔名自動，沒什麼要逐語言接線。唯一的選擇性檔是 <code>codegraph.json</code>，放在專案根目錄。</p>
+
+<p>開箱即跳過：</p>
+<ul>
+  <li><strong>依賴、build、cache 目錄</strong>——<code>node_modules</code>、<code>vendor</code>、<code>dist</code>、<code>build</code>、<code>target</code>、<code>.venv</code>、<code>Pods</code>、<code>.next</code>…（即使沒有 .gitignore 也成立）——圖是你的程式，不是第三方噪音。</li>
+  <li><strong>任何 .gitignore 的東西</strong>——git repo 透過 git 讀取；非 git 專案直接讀 <code>.gitignore</code>（根與巢狀）。</li>
+  <li><strong>超過 1 MB 的檔</strong>——generated bundle、minified JS、vendored blob。</li>
+</ul>
+
+<h2>排除 / 納入</h2>
+<p>想把東西排除：加進 <code>.gitignore</code>。想把預設排除的目錄拉<strong>回來</strong>（例如你真的想索引 vendored 依賴）：加否定式 <code>!vendor/</code>。</p>
+<p>但 <code>.gitignore</code> 無法丟掉你<strong>已 commit</strong> 的目錄。對已 commit 的 vendored theme / SDK（例如 Metronic theme 在 <code>static/</code>），在 <code>codegraph.json</code> 的 <code>exclude</code> 下列出（gitignore 風格 pattern，對 repo-root-relative 路徑比對，index/sync/watch 都適用）：</p>
+<pre><code>{
+  "exclude": ["static/", "**/vendor/**"]
+}</code></pre>
+
+<p>反過來，當真原始碼被刻意 gitignore（專案同時用第二套 VCS——SVN、Perforce——把自己原始碼 gitignore 掉），用 <code>include</code> 強制拉回（<code>include</code> 是 <code>exclude</code> 的反面；<code>includeIgnored</code> 只救回 embedded git repos，不是普通原始碼）：</p>
+<pre><code>{
+  "include": ["Tools/", "Local/typescript/"]
+}</code></pre>
+<p>CodeGraph 在 index/sync/watch 時從磁碟發現這些檔、覆寫 .gitignore。顯式 <code>exclude</code> 仍優先；內建跳過（<code>node_modules</code>、<code>dist</code>、<code>.git</code>）永不重開。</p>
+
+<h2>自訂副檔名</h2>
+<p>專案用非標準副檔名對應受支援語言時（例如 <code>.dota_lua</code> 是 Lua、<code>.tpl</code> 是 PHP），用 <code>extensions</code> 對映：</p>
+<pre><code>{
+  "extensions": {
+    ".dota_lua": "lua",
+    ".tpl": "php"
+  }
+}</code></pre>
+<p>每個值是受支援的語言 id。對映會疊在內建預設之上、衝突時取勝，所以也能改指內建（例如 <code>".h": "cpp"</code>）。<strong>commit 這個檔與團隊共享</strong>。打錯語言或格式壞掉的檔只會警告並跳過，不會中斷索引；改完對映要 <code>codegraph index</code> 重跑。</p>
+
+<h2>相關環境變數（速查）</h2>
+<table>
+  <tr><th>變數</th><th>作用</th></tr>
+  <tr><td><code>CODEGRAPH_WATCH_DEBOUNCE_MS</code></td><td>watcher debounce 窗口（100ms–60s，預設 2000）</td></tr>
+  <tr><td><code>CODEGRAPH_MCP_TOOLS</code></td><td>MCP 工具 allowlist（預設只有 explore）</td></tr>
+  <tr><td><code>CODEGRAPH_NO_DAEMON</code></td><td>跳過共享背景 server，每個 session 自己跑</td></tr>
+  <tr><td><code>CODEGRAPH_DIR</code></td><td>換 .codegraph 目錄名（Windows/WSL 共存用）</td></tr>
+  <tr><td><code>CODEGRAPH_TELEMETRY=0</code> / <code>DO_NOT_TRACK=1</code></td><td>關閉匿名 telemetry</td></tr>
+</table>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：三個開箱即跳過的規則、exclude vs include 的語意（含為何不能靠 .gitignore 丟已 commit 目錄）、extensions 對映的合併/覆蓋規則、以及改對映後要 re-index。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/graph · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/graph 圖層：GraphTraverser、GraphQueryManager。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/graph — 圖層</h1>
+  <div class="subtitle">GraphTraverser（BFS/DFS、影響半徑、路徑）+ GraphQueryManager（高階查詢）</div>
+  <div class="badge-line">檔案：<code>src/graph/</code> · callers/callees/impact/path 的引擎</div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>圖層把 SQLite 裡的 nodes/edges 變成「可以問的圖」：<code>GraphQueryManager</code> 做高階查詢（誰呼叫誰、影響誰），<code>GraphTraverser</code> 做底層遍歷（BFS/DFS、遞迴、路徑、型別階層）。MCP 的 <code>codegraph_callers/callees/impact</code> 與 CLI 同名指令、<code>buildContext</code> 的 blast-radius 摘要，全都是在這層上面。</p>
+
+<hr>
+
+<h2>1. GraphTraverser</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">traverseBFS / traverseDFS</span> <span class="fn-tag">src/graph/traversal.ts</span><span class="fn-one-liner">廣度 / 深度優先遍歷——callers/callees/impact 的基礎。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>traverseBFS</code> 從起點沿呼叫邊擴散，適合找「最近 / 依深度分層」的依賴；<code>traverseDFS</code>（含 <code>dfsRecursive</code>）深入單一路徑，適合找 call graph 的完整展開。兩者都支援方向（inbound callers / outbound callees）與深度上限。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">getCallers / getCallees</span> <span class="fn-tag">src/graph/traversal.ts</span><span class="fn-one-liner">誰呼叫它 / 它呼叫誰（可遞迴、可含型別階層）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>getCallers(id)</code> 沿 inbound 邊收集呼叫者；<code>getCallersRecursive</code> 追到傳遞閉包。注意這裡有 <code>getCallGraph</code>——把某個符號的呼叫圖整棵拉出來。這是「impact 分析」的圖論基礎。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">getImpactRadius / getImpactRecursive</span> <span class="fn-tag">src/graph/traversal.ts</span><span class="fn-one-liner">改一個符號，會炸到誰——blast radius 的實作。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>getImpactRadius(id, depth)</code> 以受限深度沿依賴方向展開，回傳受影響符號集合——就是 <code>codegraph impact</code> 與 explore 的 blast-radius 摘要。實測：改 <code>GraphTraverser</code>（depth 1）有 39 個受影響符號（見下）。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">getTypeHierarchy / findPath</span> <span class="fn-tag">src/graph/traversal.ts</span><span class="fn-one-liner">型別階層 / 兩符號之間的最短路徑。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>getTypeHierarchy</code>（含 <code>getTypeAncestors</code>/<code>getTypeDescendants</code>）沿 implements/extends 邊建型別樹；<code>findPath</code> 找 A→Z 的呼叫路徑——explore 回傳「相關符號之間的呼叫路徑」就是它。dynamic-dispatch 合成邊也參與路徑，所以 grep 追不到的那種跳躍在這裡看得到。</p>
+</div>
+</div>
+</details>
+
+<h2>2. GraphQueryManager</h2>
+
+<details class="fn-block">
+<summary><span class="fn-name">GraphQueryManager</span> <span class="fn-tag">src/graph/</span><span class="fn-one-liner">高階查詢：組合 traversal + FTS + 排序，供 explore/buildContext 使用。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>把 traverser 的底層操作組合成「一個任務需要的相關符號集合」：依關鍵字/檔案/符號名找候選 → 用 call-edge 排序 → 帶出原始碼。explore 的「found 35 symbols across 2 files + blast radius + relationships」輸出就是這層的成果。</p>
+</div>
+</div>
+</details>
+
+<h2>3. 本站實測對照</h2>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph impact GraphTraverser --depth 1</span></div>
+<pre><code>Impact of changing "GraphTraverser" — 39 affected symbols:
+<span class="dim">src/graph/traversal.ts
+  class       GraphTraverser:34
+  method      traverseBFS:48
+  method      traverseDFS:154
+  method      getCallers:261
+  method      getCallees:319
+  method      getImpactRadius:520
+  method      findPath:617
+  ...</span>（共 39 個受影響符號）</code></pre>
+</div>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：traverser 與 query manager 的分工、BFS vs DFS 的適用情境、getImpactRadius 如何變成 blast-radius 摘要、findPath 對 explore「呼叫路徑」的意義。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

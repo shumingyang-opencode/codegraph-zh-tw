@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>codegraph 繁中教學站 · codegraph-zh-tw</title>
+<meta name="description" content="codegraph（MIT）的非官方繁體中文教學站——程式碼對照、文件講解、MCP 工具解析與實作案例（graphify 互動圖 + codegraph 自跑 dogfooding）。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="index.html">首頁</a>
+  <a href="map.html">概念地圖</a>
+  <a href="learning-path.html">學習路線</a>
+  <a href="install.html">安裝指南</a>
+  <a href="docs/index.html">文件教學</a>
+  <a href="docs/code/index.html">程式碼對照</a>
+  <a href="docs/worked.html">實作案例</a>
+  <a href="about.html">關於</a>
+</nav>
+<header>
+  <h1>codegraph 繁體中文教學站</h1>
+  <div class="subtitle">把整個 repo（程式碼 · 文件 · MCP 工具 · 測試 · 案例）做成中英對照的解說</div>
+  <div class="tagline">
+    <strong>CodeGraph</strong> 是一個用 <strong>Rust kernel</strong> 解析、100% 本機運作的
+    <strong>semantic code intelligence</strong> 工具：把整個專案用 tree-sitter 建構成
+    <strong>SQLite 知識圖譜</strong>（符號、呼叫邊、檔案），透過 MCP 提供
+    <code>codegraph_explore</code>——agent 一次呼叫就拿到「相關原始碼 + 呼叫路徑 + 影響範圍」，
+    取代一檔一檔的 grep/Read 探索。官方 7 個 repo 實測平均省 <strong>88%</strong> 工具呼叫、
+    <strong>62%</strong> token、<strong>44%</strong> 成本，檔案讀取歸零。
+  </div>
+  <div class="badge-line">對齊上游 <code>main @ c6aaa20</code> · 發行版 <code>v1.5.0</code> · MIT 授權 · 30+ 語言 · 9 agent 平台 · 100% 本機</div>
+</header>
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="s-num">88%</div><div class="s-label">更少的工具呼叫</div><div class="s-sub">官方 7 repo 實測（VS Code 2 vs 28）</div></div>
+  <div class="stat-card"><div class="s-num">53%</div><div class="s-label">更快的回答</div><div class="s-sub">Excalidraw 45s vs 2m42s</div></div>
+  <div class="stat-card"><div class="s-num">62%</div><div class="s-label">更少的 token</div><div class="s-sub">同問題處理量中位數</div></div>
+  <div class="stat-card"><div class="s-num">0</div><div class="s-label">檔案讀取</div><div class="s-sub">七個 repo 全部歸零</div></div>
+  <div class="stat-card"><div class="s-num">1.7s</div><div class="s-label">本站實測索引</div><div class="s-sub">570 檔 → 12,733 節點 / 44,903 邊</div></div>
+</div>
+
+<div class="entry-cards">
+  <a class="entry-card" href="map.html">
+    <span class="ec-icon">🕸️</span>
+    <span class="ec-title">概念地圖</span>
+    <span class="ec-en">Concept Map</span>
+    <span class="ec-desc">知識圖譜、node/edge、SQLite、codegraph_explore、影響分析、Rust kernel、自動同步——一張圖看懂所有核心概念。</span>
+  </a>
+  <a class="entry-card" href="learning-path.html">
+    <span class="ec-icon">🧗</span>
+    <span class="ec-title">學習路線</span>
+    <span class="ec-en">Learning Path</span>
+    <span class="ec-desc">從安裝到讀 TypeScript/Rust 源碼的分層路線：L0 裝好、L1 跑起來、L2 讀圖、L3 讀原理、L4 讀源碼。</span>
+  </a>
+  <a class="entry-card" href="install.html">
+    <span class="ec-icon">📦</span>
+    <span class="ec-title">安裝指南</span>
+    <span class="ec-en">Install Guide</span>
+    <span class="ec-desc">一行指令（shell / PowerShell / npm）、9 個 agent 平台自動設定、codegraph init 建圖、upgrade 與 uninstall。</span>
+  </a>
+  <a class="entry-card" href="docs/index.html">
+    <span class="ec-icon">📚</span>
+    <span class="ec-title">文件教學</span>
+    <span class="ec-en">Documentation</span>
+    <span class="ec-desc">翻譯並解說官方文件：運作原理、架構、MCP 工具、CLI、自動同步、框架路由、基準測試、設定。</span>
+  </a>
+  <a class="entry-card" href="docs/code/index.html">
+    <span class="ec-icon">🧩</span>
+    <span class="ec-en">Code Walkthrough</span>
+    <span class="ec-title">程式碼對照</span>
+    <span class="ec-desc">TypeScript 源碼逐函數講解：CodeGraph class、SQLite、ExtractionOrchestrator、resolver、graph、MCP server、安裝器。</span>
+  </a>
+  <a class="entry-card" href="docs/worked.html">
+    <span class="ec-icon">🎮</span>
+    <span class="ec-en">Worked Examples</span>
+    <span class="ec-title">實作案例</span>
+    <span class="ec-desc">用 graphify 掃描 codegraph 自己做出的互動知識圖譜，加上「用 codegraph 分析 codegraph」的自跑真實輸出。</span>
+  </a>
+</div>
+
+<div class="sync-panel"><h2>上游同步 · 版本釘選</h2><div class="sync-meta">對齊上游 <code>colbymchenry/codegraph</code> 分支 <code>main</code>（<code>c6aaa20</code>，發行版 <code>v1.5.0</code>）<span class="sync-badge ok">已釘選</span></div><p class="sync-empty">上游為 MIT 授權，本站內容逐月檢查並更新對齊版本。</p></div>
+
+<div class="embed-panel">
+  <div class="embed-head"><span class="embed-title">專案資料</span><span class="repo-status">來源：colbymchenry/codegraph（MIT）· npm：@colbymchenry/codegraph v1.5.0</span></div>
+  <div class="repo-note">CodeGraph 的定位與 graphify / codebase-memory-mcp 同屬「程式碼知識圖譜」工具，但架構截然不同：Rust 原生 kernel + SQLite（node:sqlite / WAL / FTS5）+ 單一強工具 <code>codegraph_explore</code>。本站用 graphify 掃描它自己、並實際安裝 codegraph 自跑它的源碼——「用知識圖譜工具分析知識圖譜工具」的 meta 示範。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20 · 實測數字由本站實際運行取得</div>
+</footer>
+</div>
+</body>
+</html>

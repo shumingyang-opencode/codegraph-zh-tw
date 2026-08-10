@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/bin · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/bin/codegraph.ts CLI 層：commander 子指令。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/bin — CLI 層</h1>
+  <div class="subtitle">commander 子指令：install、init、index、sync、status、query、serve --mcp…</div>
+  <div class="badge-line">檔案：<code>src/bin/codegraph.ts</code> · <code>uninstall.ts</code> · <code>node-version-check.ts</code></div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>CLI 入口用 commander 定義全部子指令。每個指令只是「把參數整理好 → 呼叫 <a href="main.html">CodeGraph class</a> / installer → 把結果排版印出」的薄殼。<code>serve --mcp</code> 啟動 MCP server。<code>bin/codegraph.js</code>（dist）被 chmod 0o755 當 binary。<code>node-version-check.ts</code> 在 Node <20 或 ≥25 時硬性退出。</p>
+
+<hr>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">commander 指令表</span> <span class="fn-tag">src/bin/codegraph.ts</span><span class="fn-one-liner">install / init / uninit / index / sync / status / unlock / query / explore / node / files / callers / callees / impact / affected / daemon / telemetry / upgrade / version。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>每個子指令與 <a href="../cli.html">CLI 參考</a>一一對應。查詢類（query/callers/callees/impact/files/status）都支援 <code>--json</code>，給腳本用；<code>explore</code> 與 <code>node</code> 直接輸出與 MCP 工具相同的內容——非 MCP harness 的對等介面。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">serve --mcp</span> <span class="fn-tag">src/bin/codegraph.ts</span><span class="fn-one-liner">啟動 MCP server（agent 透過 stdio 啟動它）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>讓 agent 能以 <code>command: "codegraph", args: ["serve", "--mcp"]</code> 啟動。server 內部再處理 daemon 共享、connect-time catch-up、staleness banner 等（見 <a href="mcp.html">mcp</a>）。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">uninstall.ts</span> <span class="fn-tag">src/bin/</span><span class="fn-one-liner">反安裝器：從所有 agent 移除設定，可保留 CLI。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>codegraph uninstall</code> 走 installer 的反向：剝掉每個 agent 的 MCP config、instructions 段落與 permissions（--keep-cli 只移除設定）；列出找到的每份安裝（standalone bundle / npm global / launcher link）再刪。<code>codegraph uninit</code> 是另一回事——只移除單一專案的 <code>.codegraph/</code>。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">node-version-check</span> <span class="fn-tag">src/bin/</span><span class="fn-one-liner">Node 範圍強制：≥20 <25，否則硬退出。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>package.json engines 是 <code>>=20.0.0 <25.0.0</code>，這裡在啟動時強制檢查。CLI/MCP 跑在 bundle runtime（不受影響）；從 source 跑需要 Node ≥22.5（node:sqlite）。</p>
+</div>
+</div>
+</details>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：CLI 是 CodeGraph class / installer 的薄殼、explore/node 與 MCP 工具輸出一致、uninstall 與 uninit 的差別、以及 Node 版本硬檢查的位置。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<title>程式碼對照 · src/extraction · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 程式碼對照——src/extraction 抽取層：ExtractionOrchestrator、per-language extractors、Rust kernel。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../../index.html">首頁</a>
+  <a href="../../map.html">概念地圖</a>
+  <a href="../../learning-path.html">學習路線</a>
+  <a href="../../install.html">安裝指南</a>
+  <a href="../index.html">文件教學</a>
+  <a href="index.html">程式碼對照</a>
+  <a href="../worked.html">實作案例</a>
+  <a href="../../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 程式碼對照</a></div>
+<header>
+  <h1>src/extraction — 抽取層</h1>
+  <div class="subtitle">ExtractionOrchestrator + per-language extractors + Rust kernel 對照</div>
+  <div class="badge-line">檔案：<code>src/extraction/</code>（約 40 檔）· <code>codegraph-kernel/src/</code>（Rust，~30 檔）</div>
+</header>
+
+<div class="guide">
+
+<h2>大方向</h2>
+<p>抽取層把「原始碼 → AST → nodes/edges」。引擎有兩條：<strong>Rust kernel</strong>（<code>codegraph-kernel/</code>，20 語言原生編譯，逐位元組驗證對齊）與<strong>可攜引擎</strong>（純 TS，處理剩餘語言與 per-file fallback）。<code>ExtractionOrchestrator</code> 是 TS 側的調度器。<code>parse-worker.ts</code> 把重解析丟到主執行緒外。</p>
+
+<hr>
+
+<h2>1. 調度器</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">ExtractionOrchestrator</span> <span class="fn-tag">src/extraction/index.ts</span><span class="fn-one-liner">indexAll / indexFiles / indexFile / sync 的抽取側主幹。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>職責：掃描工作樹 → 依語言分派 → 調用 kernel 或 TS extractor → 寫 nodes/edges 進 DB → 記錄變動。方法：<code>indexAll</code>（全量）、<code>indexFiles</code>（指定檔）、<code>indexFile</code>（單檔）、<code>sync</code>（增量）。它不管「解析出來的引用怎麼連起來」——那是 <a href="resolution.html">resolver</a> 的事，orchestrator 只負責「解析並存」。<code>changedFilePaths</code> 提供 git fast path 給 sync 用。</p>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">parse-worker / store-worker</span> <span class="fn-tag">src/extraction/</span><span class="fn-one-liner">重解析與儲存 offload 到 worker。</span></summary>
+<div class="fn-body">
+<div class="fn-zh"><p>大 repo 的解析與寫庫都搬到 worker thread，避免阻塞 event loop；fresh-DB 的 store-writer offload（store-writer.ts）是 fresh-DB only——有舊資料時 store 路徑要讀（existing-file checks、cross-file edge snapshots）與刪，必須留在單執行緒。</p></div>
+</div>
+</details>
+
+<h2>2. 語言 extractors</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">languages/*.ts</span> <span class="fn-tag">src/extraction/languages/</span><span class="fn-one-liner">一語言一檔：typescript.ts、python.ts、go.ts、rust.ts、c-cpp.ts…（約 27 檔）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>每個檔案定義該語言的節點/邊抽取規則。TS 側的 extractor 是<strong>可攜引擎</strong>（用 web-tree-sitter wasm）。Rust kernel 側的對應實作在 <code>codegraph-kernel/src/*.rs</code>——兩者產出的圖必須逐位元組一致（這是每個語言出貨前的驗證門檻）。</p>
+<div class="anno-para"><strong>教學重點</strong>：新增語言 = 加一個 <code>languages/xxx.ts</code> + kernel 側 <code>xxx.rs</code> + grammars 註冊。這是「20 語言」與「30+ 語言」的差別由來。</div>
+</div>
+</div>
+</details>
+
+<details class="fn-block">
+<summary><span class="fn-name">獨立 extractor</span> <span class="fn-tag">src/extraction/</span><span class="fn-one-liner">非 tree-sitter 格式：Svelte / Vue / Astro / Liquid / DFM。</span></summary>
+<div class="fn-body">
+<div class="fn-zh"><p><code>svelte-extractor.ts</code>、<code>vue-extractor.ts</code>、<code>astro-extractor.ts</code>、<code>liquid-extractor.ts</code>、<code>dfm-extractor.ts</code>（Delphi form）。這些模板/格式不能用純 tree-sitter 直接抽，需要先拆出 script 區段或特殊節點。</p></div>
+</div>
+</details>
+
+<h2>3. Rust kernel（codegraph-kernel/）</h2>
+
+<details class="fn-block" open>
+<summary><span class="fn-name">kernel/src/*.rs</span> <span class="fn-tag">codegraph-kernel/src/</span><span class="fn-one-liner">原生解析引擎：一個語言一檔（python.rs、go.rs、rustlang.rs、csharp.rs…）。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p>kernel 是編譯進的 native code：tree-sitter grammar 編進 binary，一個檔案只跨界一次。透過 loader/decode/layout（<code>src/extraction/kernel/</code>）與 TS 側交換資料。<strong>逐位元組驗證</strong>：每個語言先在真實 repo（小函式庫到 Linux kernel）上證明與參考引擎產出一致才出貨。平台沒有 prebuilt binary 或語法錯誤時自動 per-file 回退到可攜引擎，圖一樣。</p>
+<div class="anno-para"><strong>教學重點</strong>：Rust 不參與「解析成什麼」，只負責「快」；「解析成什麼」的規格同時存在 TS 與 Rust 兩邊，靠驗證保證一致。查 graphify 掃描結果時能看到 kernel-src/ 的 Rust 檔也在圖裡（例如 <code>kernel-src/csharp.rs</code> 的 Walker 結構）。</div>
+</div>
+</div>
+</details>
+
+<h2>4. 相關工具</h2>
+<details class="fn-block">
+<summary><span class="fn-name">generated-detection / extraction-version</span> <span class="fn-tag">src/extraction/</span><span class="fn-one-liner">generated 檔偵測 + 引擎版本戳記。</span></summary>
+<div class="fn-body">
+<div class="fn-zh">
+<p><code>generated-detection.ts</code>：用 <code>// Code generated by … DO NOT EDIT.</code> 這類 banner（不限檔名）辨識 generated 檔，讓它不佔 explore 的答案空間。<code>extraction-version.ts</code>：stamp 引擎抽取版本，<code>codegraph status</code> / <code>upgrade</code> 用它建議「引擎更新後 re-index」。</p>
+</div>
+</div>
+</details>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：雙引擎架構（Rust kernel + 可攜）與「逐位元組驗證」的出貨門檻、orchestrator 與 resolver 的職責切分、新增語言的檔案對應、以及 generated 偵測對 explore 答案品質的影響。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

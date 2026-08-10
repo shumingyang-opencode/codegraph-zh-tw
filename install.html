@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>安裝指南 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 安裝指南——一行指令安裝、9 個 agent 平台自動設定、codegraph init 建圖、upgrade 與 uninstall。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="index.html">首頁</a>
+  <a href="map.html">概念地圖</a>
+  <a href="learning-path.html">學習路線</a>
+  <a href="install.html">安裝指南</a>
+  <a href="docs/index.html">文件教學</a>
+  <a href="docs/code/index.html">程式碼對照</a>
+  <a href="docs/worked.html">實作案例</a>
+  <a href="about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 首頁</a></div>
+<header>
+  <h1>CodeGraph 安裝指南</h1>
+  <div class="subtitle">三步裝好：裝 CLI → 接上你的 agent → 每個專案 init 建圖</div>
+  <div class="badge-line">macOS / Linux / Windows（x64 + arm64）· 免 Node.js 也可裝 · 9 agent 平台</div>
+</header>
+
+<div class="guide">
+
+<h2>1. 安裝 CLI</h2>
+<p><strong>免 Node.js</strong>——一條指令抓對應 OS 的 build（內建 bundle runtime，不用編譯）：</p>
+<pre><code># macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1 | iex</code></pre>
+
+<details class="en-toggle">
+<summary>已有 Node？用 npm 也可以（任何版本都行）</summary>
+<div>
+<pre><code>npm i -g @colbymchenry/codegraph</code></pre>
+<p class="hint">CodeGraph 自帶 runtime，無原生 build。裝完 <code>codegraph</code> 會在 PATH 上，但不會改你目前的 shell——下一步之前先開一個新終端。</p>
+</div>
+</details>
+
+<div class="callout warn"><strong>注意</strong>：安裝器只把 <code>codegraph</code> 放到 PATH，<strong>不會</strong>自動接上你的 agent、也<strong>不會</strong>索引任何程式。那是下一步 <code>codegraph install</code> 與下下步 <code>codegraph init</code> 的事。</div>
+
+<h2>2. 接上你的 agent（codegraph install）</h2>
+<p>在<strong>新終端</strong>執行，自動偵測並設定以下 9 個 agent，把 CodeGraph MCP server 接進每個平台：</p>
+<pre><code>codegraph install</code></pre>
+<ul>
+  <li><strong>Claude Code</strong> · <strong>Cursor</strong> · <strong>Codex CLI</strong> · <strong>opencode</strong> · <strong>Hermes Agent</strong></li>
+  <li><strong>Gemini CLI</strong> · <strong>Antigravity IDE</strong> · <strong>Kiro</strong></li>
+  <li><strong>GitHub Copilot</strong>：VS Code 的 Copilot Chat（<code>copilot-vscode</code>）、Copilot CLI（<code>copilot-cli</code>）、JetBrains 外掛（<code>copilot-jetbrains</code>）</li>
+</ul>
+<p>它也會在 agent 的 instructions 檔（<code>CLAUDE.md</code> / <code>AGENTS.md</code> / <code>GEMINI.md</code>）寫入 marker-fenced 段落，告訴 sub-agent 用 <code>codegraph explore</code> 指令。非互動（CI/腳本）：</p>
+<pre><code>codegraph install --yes                                  # 自動偵測，全站安裝
+codegraph install --target=cursor,claude --yes           # 指定平台
+codegraph install --target=auto --location=local         # 偵測平台，專案本機
+codegraph install --print-config codex                   # 只印設定片段，不寫檔</code></pre>
+
+<h2>3. 每個專案建圖（codegraph init）</h2>
+<pre><code>cd your-project
+codegraph init</code></pre>
+<p>一次做兩件事：建立 <code>.codegraph/</code> 目錄 + 建好全量圖譜。之後 agent 在有 <code>.codegraph/</code> 的目錄下就會自動用 CodeGraph 工具。</p>
+
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">本站實測：對 codegraph 自己跑 codegraph init（v1.5.0）</span></div>
+<pre><code>$ codegraph init
+┌  Initializing CodeGraph
+◆  Initialized in <span class="dim">&lt;repo-root&gt;</span>
+Scanning files...
+Parsing code...
+Resolving refs...
+Linking dynamic dispatch...
+◆  Indexed 570 files
+●  <span class="ok">12,733 nodes, 44,903 edges in 1.7s</span>
+└  Done</code></pre>
+</div>
+
+<h2>重設 / 移除</h2>
+<pre><code>codegraph uninstall          # 從所有 agent 移除設定，也移除 CLI（--keep-cli 只移除設定）
+codegraph uninit [path]      # 移除單一專案的 .codegraph/ 索引
+codegraph upgrade            # 升級到最新版（--check 看有沒有新版）
+codegraph status             # 檢查索引健康度與統計</code></pre>
+<p class="hint"><code>codegraph uninstall</code> 會先列出它找到的每一份安裝（standalone bundle / npm global / launcher link）再刪。</p>
+
+<h2>疑難排解速查</h2>
+<table class="platform-table">
+  <tr><th>症狀</th><th>解法</th></tr>
+  <tr><td><code>CodeGraph not initialized</code></td><td>先在你專案目錄跑 <code>codegraph init</code>。</td></tr>
+  <tr><td>索引很慢</td><td>確認 <code>node_modules</code> 等大目錄被排除（預設已排除）；可用 <code>--quiet</code> 減少輸出。</td></tr>
+  <tr><td>MCP <code>database is locked</code></td><td>新版已用 node:sqlite WAL 模式，並行讀取不會被寫入阻塞。老版本請重裝；<code>codegraph status</code> 顯示非 <code>wal</code> journal 時把專案移到本機磁碟。</td></tr>
+  <tr><td>MCP server 連不上</td><td>agent 會自己啟動 server。確認 <code>codegraph status</code> 健康、路徑正確，或重跑 <code>codegraph install</code> 重寫設定。</td></tr>
+  <tr><td>缺少符號</td><td>MCP server 會自動同步（等個幾秒）；確認檔案語言受支援且不在 gitignore / 預設排除目錄。</td></tr>
+</table>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：三步（裝 CLI → codegraph install → codegraph init）各自的職責、9 個 agent 平台、為什麼裝完要開新終端、uninstall 與 uninit 的差別。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

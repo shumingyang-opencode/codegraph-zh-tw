@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>自動同步機制 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 自動同步機制——file watcher、debounce、staleness banner、connect-time catch-up 三層保持圖譜新鮮。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<div class="back-link"><a href="index.html">← 文件教學</a></div>
+<header>
+  <h1>自動同步機制</h1>
+  <div class="subtitle">watcher + debounce、staleness banner、連線時 catch-up——agent 永遠不會拿到過期的答案</div>
+  <div class="badge-line">FSEvents / inotify / ReadDirectoryChangesW · 預設 debounce 2000ms</div>
+</header>
+
+<div class="guide">
+
+<h2>為什麼需要三層</h2>
+<p>你的 agent（Claude Code、Cursor、Codex、opencode…）啟動 <code>codegraph serve --mcp</code> 時，三層機制讓索引與你的程式碼保持同步——並確保在「編輯完 → 下一次同步」的短暫窗口內，agent 不會拿到<strong>安靜的錯誤答案</strong>。</p>
+
+<h2>① File watcher with debounced auto-sync</h2>
+<p>原生 FSEvents / inotify / ReadDirectoryChangesW watcher 捕捉每個原始檔的 create / modify / delete，在 debounce 窗口（預設 <code>2000ms</code>，可用 <code>CODEGRAPH_WATCH_DEBOUNCE_MS</code> 調，範圍 <code>[100ms, 60s]</code>）後觸發 re-index。一陣編輯連發會被折疊成一次同步。</p>
+
+<h2>② Per-file staleness banner</h2>
+<p>在短暫的 debounce 窗口內，<code>codegraph_explore</code> 回應裡若引用了尚未入索引的檔案，會前置一個 <code>⚠️</code> 橫幅，指名該檔案並叫 agent 直接 <code>Read</code> 它。沒被回應引用的 pending 檔則以小 footer 呈現。無論哪種，agent 都拿到明確訊號——已用 Claude Code 驗證：agent 會先說「Reading the file directly for the live content」再開檔。</p>
+
+<h2>③ Connect-time catch-up</h2>
+<p>MCP server（重新）連線時，codegraph 會在回答第一個問題前，先對 working tree 做一次快速 <code>(size, mtime)</code> + content-hash 對帳——所以「沒有 MCP server 在跑期間」的編輯（終端 git pull、別的 editor 的編輯、前一個 agent session 退出）都會在下次 session 的第一次工具呼叫時被吸收。</p>
+
+<h2>流程示意</h2>
+<pre><code>agent writes src/Widget.ts
+  → watcher fires (&lt;100ms)
+  → debounce (default 2s)
+  → sync; Widget.ts is in the index
+  → next agent query sees it</code></pre>
+<p>任何時候可用 <code>codegraph status</code>（CLI）驗證；有 pending 會看到 <code>### Pending sync:</code> 區段，列出檔案與編輯年齡。</p>
+
+<h2>什麼時候需要手動 codegraph sync</h2>
+<p>很少。手動 sync 有意義的時機：watcher 被停用（sandbox 環境，或 <code>CODEGRAPH_NO_DAEMON=1</code>），或你在 agent session 外寫腳本對索引做 pre-flight sync。</p>
+
+<h2>本站實測</h2>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">codegraph sync 實測</span></div>
+<pre><code>$ codegraph sync
+┌  Syncing CodeGraph
+Scanning files...
+Parsing code...
+Resolving refs...
+◆  Synced 3 changed files
+●  <span class="ok">Added: 3 — 0 nodes in 169ms</span>
+└  Done</code></pre>
+</div>
+<p class="hint">上級 repo 對 <code>sync</code> 的實測目標：中型 repo 單檔編輯 ~0.3s，27,000 檔 Swift compiler repo ~0.4s；「永遠不需要手動 re-run」的承諾來自於只同步變動部分。</p>
+
+<div class="callout"><strong>看完這頁你應該能說出</strong>：三層機制各自防住什麼、debounce 預設值與可調環境變數、staleness banner 為什麼對 agent 誠實很重要、以及手動 sync 的兩個適用時機。</div>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.venv/
+.playwright-mcp/
+.codegraph/
+raw/
+.cache/
+__pycache__/
+.DS_Store

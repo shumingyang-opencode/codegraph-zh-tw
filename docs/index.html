@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>文件教學 · codegraph 繁中教學站</title>
+<meta name="description" content="codegraph 文件教學入口——運作原理、架構、MCP 工具、CLI、自動同步、框架路由、基準測試、設定。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<div class="container">
+<nav class="topnav">
+  <a href="../index.html">首頁</a>
+  <a href="../map.html">概念地圖</a>
+  <a href="../learning-path.html">學習路線</a>
+  <a href="../install.html">安裝指南</a>
+  <a href="index.html">文件教學</a>
+  <a href="code/index.html">程式碼對照</a>
+  <a href="worked.html">實作案例</a>
+  <a href="../about.html">關於</a>
+</nav>
+<header>
+  <h1>文件教學</h1>
+  <div class="subtitle">把官方文件翻成中英對照的解說——策展式教學，不逐檔鏡像</div>
+  <div class="badge-line">語料來源：README.md（869 行）· 官方 docs（site/src/content/docs/，18 頁）· CLAUDE.md</div>
+</header>
+
+<div class="entry-cards">
+  <a class="entry-card" href="how-it-works.html">
+    <span class="ec-icon">⚙️</span>
+    <span class="ec-title">運作原理</span>
+    <span class="ec-en">How It Works</span>
+    <span class="ec-desc">抽取 → 儲存 → 解析 → 自動同步四階段；Rust kernel 與 SQLite 的分工。</span>
+  </a>
+  <a class="entry-card" href="architecture.html">
+    <span class="ec-icon">🏗️</span>
+    <span class="ec-title">架構總覽</span>
+    <span class="ec-en">Architecture</span>
+    <span class="ec-desc">src/ 各模組職責表：db / extraction / resolution / graph / context / mcp / installer。</span>
+  </a>
+  <a class="entry-card" href="mcp-tools.html">
+    <span class="ec-icon">🔌</span>
+    <span class="ec-title">MCP 工具</span>
+    <span class="ec-en">MCP Tools</span>
+    <span class="ec-desc">codegraph_explore 單一強工具 + 7 個預設隱藏工具 + CODEGRAPH_MCP_TOOLS 開關。</span>
+  </a>
+  <a class="entry-card" href="cli.html">
+    <span class="ec-icon">⌨️</span>
+    <span class="ec-en">CLI Reference</span>
+    <span class="ec-title">CLI 指令參考</span>
+    <span class="ec-desc">init / index / sync / status / query / explore / node / callers / impact / affected…</span>
+  </a>
+  <a class="entry-card" href="auto-sync.html">
+    <span class="ec-icon">👁️</span>
+    <span class="ec-title">自動同步</span>
+    <span class="ec-en">Auto-Sync</span>
+    <span class="ec-desc">watcher + debounce、staleness banner、連線時 catch-up——三層保持圖譜新鮮。</span>
+  </a>
+  <a class="entry-card" href="framework-routes.html">
+    <span class="ec-icon">🧭</span>
+    <span class="ec-en">Framework Routes</span>
+    <span class="ec-title">框架感知路由</span>
+    <span class="ec-desc">17 框架：Django、Flask、FastAPI、Express、NestJS、Spring…URL ↔ handler 連結。</span>
+  </a>
+  <a class="entry-card" href="ios-rn-bridging.html">
+    <span class="ec-icon">🌉</span>
+    <span class="ec-en">iOS / RN Bridging</span>
+    <span class="ec-title">跨語言橋接</span>
+    <span class="ec-desc">Swift↔ObjC、RN bridge、TurboModules、Expo——呼叫路徑跨語言邊界。</span>
+  </a>
+  <a class="entry-card" href="benchmarks.html">
+    <span class="ec-icon">📊</span>
+    <span class="ec-en">Benchmarks</span>
+    <span class="ec-title">效能基準</span>
+    <span class="ec-desc">7 repo WITH/WITHOUT 對照（88% 少呼叫、62% 少 token）與殘留上下文的誠實取捨。</span>
+  </a>
+  <a class="entry-card" href="config.html">
+    <span class="ec-icon">⚙️</span>
+    <span class="ec-en">Configuration</span>
+    <span class="ec-title">設定</span>
+    <span class="ec-desc">codegraph.json：exclude / include / extensions 自訂對映；零設定是預設。</span>
+  </a>
+  <a class="entry-card" href="library.html">
+    <span class="ec-icon">🧰</span>
+    <span class="ec-en">Library Usage</span>
+    <span class="ec-title">Library 用法</span>
+    <span class="ec-desc">在你的程式裡嵌入 CodeGraph class：init / indexAll / searchNodes / buildContext。</span>
+  </a>
+  <a class="entry-card" href="languages.html">
+    <span class="ec-icon">🌐</span>
+    <span class="ec-en">Languages</span>
+    <span class="ec-title">語言支援</span>
+    <span class="ec-desc">30+ 語言全支援：TypeScript、Python、Go、Rust、Java、Swift、COBOL、Terraform…</span>
+  </a>
+  <a class="entry-card" href="security.html">
+    <span class="ec-icon">🛡️</span>
+    <span class="ec-en">Privacy &amp; Security</span>
+    <span class="ec-title">隱私與安全</span>
+    <span class="ec-desc">100% 本機、telemetry 可關、verified releases、疑難排解。</span>
+  </a>
+  <a class="entry-card" href="worked.html">
+    <span class="ec-icon">🎮</span>
+    <span class="ec-en">Worked Examples</span>
+    <span class="ec-title">實作案例</span>
+    <span class="ec-desc">graphify 互動圖 + codegraph 自跑 dogfooding——真實工具產出的示範。</span>
+  </a>
+</div>
+
+<footer>
+  <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
+  <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
+</footer>
+</div>
+</body>
+</html>
