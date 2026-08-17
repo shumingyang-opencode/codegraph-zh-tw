@@ -127,6 +127,53 @@ codegraph impact GraphTraverser --depth 1
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：對第三方大型 repo 做雙工具分析</h2>
+<p>前面的範例是重現官方 dogfooding。這裡是延伸：選一個<strong>你團隊真正在用的第三方大型 repo</strong>（例如 tokio 或 Django），同時用 graphify 與 codegraph 分析，比較兩者產出，順便建立你自己的 mini 教學案例。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">雙工具分析工作流</span></div>
+<pre><code># ① 建立語料
+git clone --depth 1 https://github.com/tokio-rs/tokio.git
+cd tokio
+
+# ② graphify 做 code-only 抽取 + cluster
+graphify extract . --code-only
+GRAPHIFY_VIZ_NODE_LIMIT=20000 graphify cluster-only .
+
+# ③ codegraph 做 AST 精準引用圖
+codegraph init
+codegraph status                        # 節點/邊統計
+codegraph explore "runtime 的排程核心與相依"
+
+# ④ 對照兩種圖的「邊界」
+#    graphify 社群 vs 資料夾結構差異 → 架構 drift 訊號
+#    codegraph impact 的受影響集合 vs graphify 社群 → 驗證共識</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：graphify 與 codegraph 是兩種不同的「知識圖譜」——前者做語料層面的 cluster/community 偵測（宏觀邊界），後者做逐符號的精準引用邊（微觀呼叫圖）。雙工具交叉驗證是 meta 示範的精髓：<strong>當兩個獨立工具的邊界結論一致，你對架構的理解才值得信任</strong>。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：兩種抽取哲學的對照。</strong>graphify 的圖是「內容相似度 + 引用結構」的社群發現（god nodes、community detection）；codegraph 的圖是<strong>確定性 AST 抽取</strong>的符號與邊。這解釋了為什麼兩者的節點數對不上：graphify 7,987 節點 vs codegraph 12,733 節點——語料範圍（code-only vs 全量）、節點粒度（token-level vs symbol-level）、抽取深度都不同。數字本身不可直接比，<strong>邊界的「形狀」才可比</strong>。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 graphify 與 codegraph 是同類工具的兩個版本（「都是知識圖譜嘛」）。實際上它們的圖完全不同質——一個是語料 embedding/統計圖，一個是編譯器等級的 AST 引用圖。另一個誤解：以為本站數字「隨時可重現」。數字對版本與環境高度敏感（v1.5.0、570 檔、c6aaa20）——上游前進一格，你重跑就會得到不同數字，這不是 bug，是「圖是活的」。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>重現時 index 數字不同</td><td>版本或檔案集不同</td><td>鎖定 <code>@colbymchenry/codegraph@1.5.0</code> + git checkout c6aaa20</td></tr>
+  <tr><td>graphify cluster 過大或過小</td><td>node limit 設錯</td><td><code>GRAPHIFY_VIZ_NODE_LIMIT</code> 依 repo 規模調整</td></tr>
+  <tr><td>explore 輸出與本站不同</td><td>上游 main 已前進</td><td>對齊 commit 再跑，或接受「內容正確但數字不同」</td></tr>
+  <tr><td>雙工具節點數差很多</td><td>抽取範圍/粒度不同</td><td>比較邊界形狀而非總數；確認語料範圍一致</td></tr>
+  <tr><td>案例頁資產連結失效</td><td>相對路徑或檔案被移動</td><td>檢查 <code>worked/</code> 目錄與 assets 相對路徑</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼 graphify 的 7,987 節點與 codegraph 的 12,733 節點不同？列出至少三種來源差異。</li>
+  <li>「用知識圖譜工具分析知識圖譜工具」的 meta 價值在哪？換成對一個非工具型 repo 分析，會失去什麼、保留什麼？</li>
+  <li>設計一個「graphify 社群標籤 vs 資料夾路徑」的對照：兩者一致代表什麼？不一致時，代表真實架構與目錄結構 drift——你要怎麼用 codegraph 的邊來仲裁誰對？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

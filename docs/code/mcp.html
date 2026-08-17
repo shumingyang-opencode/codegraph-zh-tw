@@ -132,6 +132,52 @@ codegraph serve --mcp
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：多 agent 環境的 MCP 除錯 + 自訂 allowlist</h2>
+<p>前面的範例是單一 MCP server 的運作流程。這裡是除錯場景：主 agent + 多個 sub-agent 混用，<strong>有的會用 explore、有的不會</strong>，你要定位問題並用 allowlist 收斂工具面。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">多 agent 除錯工作流</span></div>
+<pre><code># ① 主 agent：initialize response 會帶 instructions
+#    若主 agent 會用 explore → server-instructions 有進去
+
+# ② sub-agent：看不到 initialize response
+#    它該從 instructions 檔（CLAUDE.md/AGENTS.md）讀 marker-fenced 段落
+grep -A 3 "CodeGraph" CLAUDE.md    # 確認段落存在
+
+# ③ 若段落不存在：重跑安裝器補上
+codegraph install --agent claude
+
+# ④ 收斂工具面：只留要用的
+export CODEGRAPH_MCP_TOOLS=explore,status
+
+# ⑤ 檢查 daemon/socket 是否導致不穩
+export CODEGRAPH_NO_DAEMON=1   # WSL/Windows 路徑不穩時的 fallback</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：MCP 的 <code>initialize</code> response 只有主 agent 看得到，所以「指引傳遞」有兩條路：主 agent 走 response、sub-agent 走 instructions 檔。除錯時先確認「該走哪條路」的載體存在，再查工具面與連線——順序很重要。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：allowlist 是「取代」不是「加入」。</strong><code>tools.ts</code> 的 <code>CODEGRAPH_MCP_TOOLS</code> 是逗號分隔的 allowlist，<strong>取代預設</strong>——如果你只想加一個工具卻忘了列 explore，explore 就會消失。這是一個「精簡是預設哲學」的延伸。<code>engine.ts</code> 用 ContextBuilder + traverser 組 explore 答案；transport 走 stdio，daemon 用 local socket 共享背景 server，WSL2/Windows 磁碟路徑上 socket 不可靠時 fallback 到 in-process。<code>projectPath</code> 參數讓「server 自己 root 沒索引」時也能查別的專案。staleness banner 的資料來源是 <code>CodeGraph.getPendingFiles()</code>。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 tools.ts 是靜態工具清單。實際有完整的 <strong>allowlist 邏輯</strong>——預設只有 explore，其它 7 個要環境變數才重新暴露。另一個誤解：以為 daemon 一定「更快更好」。在 WSL2 + Windows 磁碟路徑上，local socket 不穩，server 會 fallback 到 in-process——<code>CODEGRAPH_NO_DAEMON=1</code> 不是退步，是「避開已知不穩路徑」的正確工具。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>sub-agent 不用 explore</td><td>看不到 initialize response，instructions 檔沒段落</td><td>確認 CLAUDE.md/AGENTS.md 的 marker-fenced 段落；重跑 install</td></tr>
+  <tr><td>工具列表不符合預期</td><td>allowlist 寫錯或取代了預設</td><td>檢查 <code>CODEGRAPH_MCP_TOOLS</code> 格式，確認 explore 有列</td></tr>
+  <tr><td>連線斷斷續續</td><td>daemon socket 不穩（WSL/Windows 路徑）</td><td><code>CODEGRAPH_NO_DAEMON=1</code> 強制 in-process</td></tr>
+  <tr><td>查別專案失敗</td><td>未用 projectPath</td><td>呼叫時傳 <code>projectPath</code> 參數</td></tr>
+  <tr><td>第一個問題特別慢</td><td>connect-time catch-up 對帳</td><td>這是設計行為；第一次完成後即正常</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼 server-instructions 必須與 user-facing 工具指引同步？不同步時，主 agent 行為與文件描述不符的具體後果是什麼？</li>
+  <li>daemon 共享 vs in-process fallback 的取捨：何時該強制 <code>CODEGRAPH_NO_DAEMON=1</code>？列 WSL、權限、多專案三個場景。</li>
+  <li>allowlist 是「取代預設」而非「加入」——這個語意設計有何後果？如果使用者只想加 status 卻忘了列 explore，會發生什麼？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

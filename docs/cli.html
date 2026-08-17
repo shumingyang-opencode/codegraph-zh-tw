@@ -203,6 +203,51 @@ git push  # 自動只跑 affected tests</code></pre>
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：On-call 快速定位</h2>
+<p>前面的範例是 CI/CD 整合。換一個完全不同場景：凌晨 on-call，production 結帳失敗。你只有一個 terminal，目標是<strong>在幾分鐘內從「現象」走到「根因」</strong>，且每一步都能留下可稽核的證據。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">on-call 工作流</span></div>
+<pre><code># ① 從錯誤訊息反向找：誰在呼叫 checkout？
+codegraph callers checkout --json | jq '.callers[].symbol'
+
+# ② 用 explore 一次拿「結帳鏈」的原始碼 + 呼叫路徑
+codegraph explore "checkout 失敗的完整呼叫鏈"
+
+# ③ 鎖定可疑函式，看它呼叫誰（callees）
+codegraph callees validatePayment --limit 20
+
+# ④ 評估「改這裡」的爆炸半徑
+codegraph impact validatePayment --depth 2
+
+# ⑤ 找受影響的測試，確認修復不會漏測
+git diff --name-only | codegraph affected --stdin --quiet</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：on-call 的時間成本極高，<code>explore</code> 一次把「相關符號原始碼 + 呼叫路徑 + blast radius」全部拿回，取代幾十次 grep+Read；<code>--json</code> 讓每一步都能接進 jq/shell 管線自動化；最後用 <code>affected</code> 把「我要改什麼」轉成「我要跑哪些測試」——這正是把圖譜當「可查詢的結構」而非「搜尋結果」來用。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：CLI 是薄殼。</strong>每個子指令的實作都極薄——把參數整理好 → 呼叫 <a href="code/main.html">CodeGraph class</a> 對應方法 → 排版輸出。<code>explore</code> 與 <code>node</code> 的輸出<strong>與 MCP 工具逐字元一致</strong>：它們就是同一段組裝邏輯的 CLI 入口（非 MCP harness 的對等介面）。查詢類指令都帶 <code>--json</code>，這是與腳本世界接軌的正式契約。<code>node-version-check.ts</code> 在 Node &lt;20 或 ≥25 時硬性退出——CLI/MCP 跑在 self-contained bundle runtime（不受影響），從 source 跑才需要 Node ≥22.5（node:sqlite）。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 <code>codegraph query</code> 是「全文搜尋」（像 grep 一樣搜檔案內容）。實際上是 <strong>FTS5 名稱/符號搜尋</strong>——比對的是 symbol 的 name 與 qualified_name，不是檔案內文。想找「誰用了這個字串」要換工具；想找「這個符號在哪、誰碰它」才用 query/explore。另一個誤解：以為 uninstall 會刪掉 CLI，其實 <code>--keep-cli</code> 只移除 agent 設定。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td><code>codegraph affected --stdin</code> 沒輸出</td><td>管線上游沒餵入檔名，或 depth 太小</td><td>先 <code>echo src/a.ts | codegraph affected --stdin</code> 測管線；再加大 <code>--depth</code></td></tr>
+  <tr><td><code>--json</code> 輸出被 jq 解析失敗</td><td>stderr 與 stdout 混雜，或引號沒包好</td><td>加 <code>2&gt;/dev/null</code>；用單引號包 filter</td></tr>
+  <tr><td>剛裝完卻 <code>command not found</code></td><td>npm global bin 不在 PATH</td><td>檢查 <code>npm prefix -g</code>/bin 並加入 PATH</td></tr>
+  <tr><td><code>codegraph version</code> 與預期不符</td><td>多份安裝（global + local）打架</td><td><code>which -a codegraph</code> 找出全部，保留一份</td></tr>
+  <tr><td><code>node-version-check</code> 硬退出</td><td>Node &lt;20 或 ≥25</td><td>用 bundle runtime，或用 nvm 切到支援版本</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>寫一行 bash：把 <code>git diff --name-only</code> 的結果接給 <code>codegraph affected --stdin --quiet</code>，且只在有輸出時執行 vitest。說明為什麼 <code>--quiet</code> 是關鍵。</li>
+  <li>假設 <code>codegraph callers foo --json</code> 的輸出要送進 jq 統計 caller 數量。寫出 filter；若結果是 0，用哪個指令進一步診斷？</li>
+  <li>為什麼 explore 與 node 的輸出要和 MCP 工具「逐位元組一致」？列出至少兩類依賴這個保證的 consumer。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

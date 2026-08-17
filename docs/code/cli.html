@@ -76,6 +76,49 @@
 <div class="callout"><strong>看完這頁你應該能說出</strong>：CLI 是 CodeGraph class / installer 的薄殼、explore/node 與 MCP 工具輸出一致、uninstall 與 uninit 的差別、以及 Node 版本硬檢查的位置。</div>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：用 --json 把 CLI 串成自訂管線</h2>
+<p>CLI 的真正威力不在互動查詢，而在<strong>可程式化</strong>。這裡是實務：把查詢類指令的 <code>--json</code> 輸出接進 shell 管線，產生一份「每個 controller 的受影響測試數」報表。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">CLI 管線工作流</span></div>
+<pre><code># ① 抓全部 controller 符號（名稱/檔案/行號）
+codegraph query controller --kind class --json \
+  | jq -r '.results[] | [.name, .file_path, .start_line] | @tsv'
+
+# ② 對每個 controller 算影響半徑（JSON 進、JSON 出）
+for sym in $(codegraph query controller --kind class --json | jq -r '.results[].name'); do
+  n=$(codegraph impact "$sym" --depth 2 --json | jq '.affected | length')
+  printf '%s\t%s\n' "$sym" "$n"
+done | sort -k2 -rn | head -10
+
+# ③ 接進 CI：只有「受影響測試」存在時才跑
+git diff --name-only | codegraph affected --stdin --quiet | xargs -r npx vitest run</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：每個查詢類指令（query/callers/callees/impact/files/status）都支援 <code>--json</code>——這是與腳本世界接軌的正式契約。CLI 薄殼保證「JSON 結構 = CodeGraph class 的資料結構」，所以管線不會被排版文字污染。能用腳本自動化的分析，就不該由人眼反覆執行。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：薄殼的分工。</strong><code>commander</code> 定義全部子指令，每個指令只是「整理參數 → 呼叫 <a href="main.html">CodeGraph class</a> / installer → 排版或 JSON 輸出」的薄殼。<code>serve --mcp</code> 啟動 MCP server；<code>bin/codegraph.js</code> 被 chmod 0o755 當 binary。<code>uninstall.ts</code> 走 installer 的反向——剝掉每個 agent 的 MCP config、instructions 段落與 permissions（<code>--keep-cli</code> 只移除設定）；<code>uninit</code> 是另一回事，只移除單一專案的 <code>.codegraph/</code>。<code>node-version-check.ts</code> 在 Node &lt;20 或 ≥25 時硬性退出（package.json engines 是 <code>&gt;=20.0.0 &lt;25.0.0</code>）——CLI/MCP 跑在 bundle runtime，從 source 跑才需要 Node ≥22.5（node:sqlite）。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 CLI 有自己一套查詢邏輯。實際它是 <code>CodeGraph</code> class 的薄殼——你在 CLI 學到的行為，在 library 與 MCP 完全一致。另一個誤解：以為 <code>codegraph uninstall</code> 會刪掉 CLI binary。實際 <code>--keep-cli</code> 只移除 agent 設定，binary 還在；要連 binary 一起移除才需要更多步驟。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>node-version-check 硬退出</td><td>Node &lt;20 或 ≥25</td><td>用 bundle runtime，或切換到支援的 Node 版本</td></tr>
+  <tr><td>剛裝完卻 command not found</td><td>npm global bin 不在 PATH</td><td>檢查 <code>npm prefix -g</code> 的 bin 目錄並加入 PATH</td></tr>
+  <tr><td>多份 codegraph 版本混亂</td><td>global + local 安裝並存</td><td><code>which -a codegraph</code> 找出全部，統一保留一份</td></tr>
+  <tr><td>--json 輸出被 jq 解析失敗</td><td>stderr 混入 stdout，或 exit code 非零</td><td>加 <code>2&gt;/dev/null</code>；先檢查 <code>echo $?</code></td></tr>
+  <tr><td>uninstall 後設定還在</td><td>只跑了 uninit 沒跑 uninstall</td><td><code>codegraph uninstall</code>（含 <code>--keep-cli</code> 選項）</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼所有查詢類指令都支援 <code>--json</code>？列出至少三個能串接 --json 的消費者（腳本、CI、別的 CLI…）。</li>
+  <li>explore 與 MCP 工具「輸出一致」的保證，對 harness 開發者有何意義？如果兩者輸出漂移，會發生什麼？</li>
+  <li>node-version-check 在 Node ≥25 也硬退出——為什麼連 upper bound 都要限制？bundle runtime 如何繞過這個限制？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

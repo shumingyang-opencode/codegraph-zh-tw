@@ -157,6 +157,52 @@ codegraph node ExtractionOrchestrator --show-hierarchy
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：循環依賴偵測 + 架構反轉檢查</h2>
+<p>前面的範例是單一符號的影響分析。這裡是把圖層當<strong>架構健康檢查</strong>：找出循環依賴（A→B→A）與「依賴方向違反架構規則」的隱形路徑。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">架構健康檢查工作流</span></div>
+<pre><code># ① 找循環：對每個「高風險」核心符號檢查其 callers 是否反向回自己
+codegraph callers CoreEngine --depth 3 --json |
+  jq '.callers[] | select(.symbol | test("CoreEngine"))'
+
+# ② 反轉依賴：domain 層不該 import infra 層
+#    對 domain 符號查 callees，看有沒有連到 infra 目錄
+codegraph callees PaymentDomain --depth 4 --json |
+  jq '.callees[] | select(.file | test("/infra/"))'
+
+# ③ 驗證「最短路徑」連結：A 到 Z 是否真的通
+codegraph explore "find path from checkout to EmailSender"
+
+# ④ 影響半徑分層：找「距離核心最近的葉子」
+codegraph impact CoreEngine --depth 1   # 第一層
+codegraph impact CoreEngine --depth 2   # 第二層（對比層級）</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：架構反轉與循環依賴是 code review 最難人工抓的——它們藏在數百層呼叫之間。<code>callees</code> 沿 outbound 邊下鑽、<code>findPath</code> 驗證可達性、impact 的分層（depth 1 vs 2）剛好對應「直接 vs 間接」依賴——把「依賴方向」變成可查詢的結構。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：BFS vs DFS 是刻意選擇。</strong><code>traverseBFS</code> 沿呼叫邊分層擴散，適合「依深度分層」的 impact 分析；<code>traverseDFS</code>（含 <code>dfsRecursive</code>）深入單一路徑，適合完整展開 call graph。<code>getCallers</code> 回傳直接 caller，<code>getCallersRecursive</code> 追到傳遞閉包；<code>getImpactRadius(id, depth)</code> 以受限深度沿依賴方向展開——就是 explore 的 blast-radius 摘要。<code>findPath</code> 找 A→Z 的最短路徑，且<strong>dynamic-dispatch 合成邊也參與</strong>——所以 grep 追不到的那種跳躍（callback、interface→impl）在這裡看得到。官方實測：改 <code>GraphTraverser</code>（depth 1）有 39 個受影響符號。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 <code>codegraph callers</code> 回傳的是「所有 caller（含間接）」。實際 <code>getCallers</code> 只回傳<strong>直接 caller</strong>，間接的要用 <code>getCallersRecursive</code> 或 impact 的 depth。另一個誤解：以為「BFS 一定比 DFS 好/快」。兩者是查詢形狀的選擇——找「最近的依賴」用 BFS、找「一條路的完整展開」用 DFS，效能取決於圖的 fan-out 結構。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>impact 爆炸性大</td><td>depth 太高，或圖有循環</td><td>降 <code>--depth</code>；用 BFS 分層觀察</td></tr>
+  <tr><td>findPath 找不到路徑</td><td>兩符號無關，或 dynamic-dispatch 邊沒建</td><td><code>codegraph callers</code> 檢查直接連接；確認 resolver 有跑</td></tr>
+  <tr><td>型別階層缺層</td><td>implements/extends 邊未解析</td><td>檢查 resolver 第二輪（chained-call 依賴它）</td></tr>
+  <tr><td>查詢變慢</td><td>depth 大 + 圖 fan-out 大</td><td>限制 depth 或縮小起點集合</td></tr>
+  <tr><td>結果混入測試檔</td><td>測試也被索引</td><td>過濾 kind 或用 file pattern 排除 test 路徑</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>用 BFS 的「深度分層」特性，設計一個「找出距離某核心 symbol 最近的 3 個『不該依賴它』的模組」的查詢流程。</li>
+  <li>循環依賴（A→B→A）會如何影響 impact 分析？getImpactRadius 如何避免無限迴圈？</li>
+  <li>為什麼 dynamic-dispatch 合成邊「也參與 findPath」很重要？給一個 grep 追不到、但圖層能連通的路徑例子。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

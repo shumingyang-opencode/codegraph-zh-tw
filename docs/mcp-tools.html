@@ -153,6 +153,53 @@ Found 35 symbols across 2 files.
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：多專案 + sub-agent 的 MCP 協作</h2>
+<p>前面的範例是單一 agent 問單一專案。這裡是更真實的協作：主 agent 在同一個 session 內分析<strong>兩個專案</strong>，而 heavy lifting 交給 sub-agent（它看不到 MCP <code>initialize</code> 的指引）。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">多專案 MCP 工作流</span></div>
+<pre><code># ① 主 agent：用 projectPath 切到另一個專案
+codegraph_explore {
+  "query": "payment 服務的入口與依賴",
+  "projectPath": "/workspace/billing-service"
+}
+
+# ② sub-agent（看不到 initialize response）：靠 instructions 檔
+#    CLAUDE.md / AGENTS.md 已被安裝器寫入 marker-fenced 段落：
+#    "使用 `codegraph explore &lt;query&gt;` CLI 對等指令回答結構性問題"
+
+# ③ sub-agent 用 CLI 對等指令完成 deep-dive
+codegraph explore "payment 的 blast radius"
+codegraph callers charge --limit 20
+
+# ④ 主 agent 用 CODEGRAPH_MCP_TOOLS 精簡工具面
+#    CODEGRAPH_MCP_TOOLS=explore,status   # 只保留兩個</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：MCP 的 <code>initialize</code> response 只有主 agent 看得到，sub-agent 與非 MCP harness 收不到——所以安裝器在每個 agent 的 instructions 檔寫 marker-fenced 段落指向 CLI 對等指令。知道「explore 與 CLI 輸出逐字元一致」，你就能信任「sub-agent 用 CLI 得到的答案 = 主 agent 用 MCP 得到的答案」。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：工具面是 allowlist 而非靜態清單。</strong><code>tools.ts</code> 定義工具清單與 <code>CODEGRAPH_MCP_TOOLS</code> allowlist 邏輯；<code>engine.ts</code> 用 ContextBuilder + traverser 組 explore 的答案。關鍵設計：<strong>7 個未列工具回的東西已內嵌在 explore 回應</strong>（blast-radius、關係圖、本體與 callee 清單），所以「只列一個」不是閹割，是把「多工具調度」的成本省掉。server 在無索引的 workspace 會宣告 inactive 且<strong>不列任何工具</strong>——agent 自然退回內建工具。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 7 個隱藏工具是「進階專用」或「效能較好」。它們只是 explore 回應組成部分的獨立入口——對 agent 來說直接用 explore 通常更快。另一個誤解：以為 explore 每次呼叫都從磁碟重讀全量回傳。實際上探索 dedup 已上線：<strong>同一對話已顯示過的檔案，改回傳 path + symbols + 行範圍 pointer</strong>（確認檔案沒變）——省下的空間給沒看過的程式。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>工具列表只有 explore，想要更多</td><td>預設 allowlist 只有 explore</td><td><code>CODEGRAPH_MCP_TOOLS=explore,node,search</code> 加回來</td></tr>
+  <tr><td>sub-agent 不會用 explore</td><td>看不到 initialize response</td><td>確認 CLAUDE.md/AGENTS.md 有 marker-fenced 段落</td></tr>
+  <tr><td>explore 連不上</td><td>無索引或未 init</td><td><code>codegraph init</code> + <code>codegraph status</code> 確認</td></tr>
+  <tr><td>回應附 staleness banner</td><td>debounce 窗口內，檔案剛改</td><td>等同步或直接 Read 該檔</td></tr>
+  <tr><td>WSL 上 socket 連線不穩</td><td>local socket 在 Windows 磁碟路徑不可靠</td><td><code>CODEGRAPH_NO_DAEMON=1</code> 每個 session 自己跑</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>「一個瞄得準的工具 vs 一整排窄工具」的機制是什麼？試著量化 agent 在「工具選擇」上的決策成本，並說明為什麼 mis-pick 少能省上下文。</li>
+  <li>假設你要只開放 explore + status 給某個 harness。allowlist 要怎麼寫？為什麼把 status 加進去是合理的（想想 staleness 檢查）？</li>
+  <li><code>projectPath</code> 參數解決了什麼問題？它與「每個專案各跑一個 server」在資源與一致性上的 trade-off 是什麼？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

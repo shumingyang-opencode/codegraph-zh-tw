@@ -155,6 +155,58 @@ sqlite3 .codegraph/codegraph.db \
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：用 SQL 建「跨檔案影響報告」</h2>
+<p>前面的範例是直接查單一表格。這裡是把 SQLite 當 BI 工具：<strong>不用 CLI，用 SQL 直接產出架構分析報告</strong>——哪些檔案是「被最多人 import 的樞紐」，改它們風險最高。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">影響報告 SQL</span></div>
+<pre><code>sqlite3 .codegraph/codegraph.db &lt;&lt; 'EOF'
+-- 被超過 5 個檔 import 的檔案（樞紐分析）
+SELECT f.file_path, COUNT(DISTINCT e.source) AS importers
+FROM edges e
+JOIN nodes f ON e.target = f.id
+JOIN nodes s ON e.source = s.id
+WHERE e.kind = 'imports' AND s.kind = 'file'
+GROUP BY f.file_path
+HAVING importers &gt; 5
+ORDER BY importers DESC
+LIMIT 20;
+
+-- 某檔案被哪些「非測試」檔呼叫（排除測試噪音）
+SELECT DISTINCT s.file_path AS caller_file
+FROM edges e
+JOIN nodes s ON e.source = s.id
+JOIN nodes t ON e.target = t.id
+WHERE e.kind = 'calls'
+  AND t.name LIKE '%PaymentGateway%'
+  AND s.file_path NOT LIKE '%test%';
+EOF</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：CLI 的查詢都是封裝好的，但某些分析（樞紐、門檻、跨欄位聚合）直接寫 SQL 更自由。只要 schema 穩定（<code>schema_versions</code> 追蹤 migration），SQL 就是另一種一等公民介面——適合排程成定期報告。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：三個效能設計。</strong>① <strong>FTS5 延遲重建</strong>：bulk load 期間用 <code>beginBulkNodeLoad()/endBulkNodeLoad()</code> <strong>丟掉 per-row FTS trigger、最後從 nodes 表重建一次</strong>——把每行同步插入的成本改成一次重建；crash 在窗口內時下次 open 自癒。② <strong>WalCheckpointValve</strong>：關掉同步內建 autocheckpoint，改 worker thread PASSIVE checkpoint——解決 #1231 的病理（HDD 上 bulk index 19 分鐘 → 45 秒）。③ <strong>prepared statements</strong>：全部 SQL 集中在 <code>QueryBuilder</code>，高階查詢只有單一 SQL 來源。<code>setProjectNameTokens</code> 把專案名從 FTS ranking 降權——因為它是「命名整個 repo」的 token，不是 symbol，會污染排序。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 WAL 是「快取」或「暫存區」。實際 WAL 是 SQLite 的<strong>journal 模式</strong>——它讓「讀取永不阻塞在 writer」並行成立，不是加速寫入的快取。另一個誤解：以為直接改 <code>codegraph.db</code> 是安全的 hack。schema 會隨 <code>schema_versions</code> migration 演進，你手寫的 SQL 可能在下個版本失效——對齊 <code>QueryBuilder</code> 的查詢，或只用 CLI。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td><code>database is locked</code></td><td>多個寫入者同時操作</td><td>確認只有一個實例；查詢用 WAL 讀不受阻塞</td></tr>
+  <tr><td>FTS 查不到新節點</td><td>FTS 延遲重建窗口內</td><td>等下次 open 自癒，或 <code>codegraph sync</code></td></tr>
+  <tr><td>手寫 SQL 欄位報錯</td><td>schema 版本與你的假設不符</td><td>查 <code>schema_versions</code>，對照 QueryBuilder 的 SQL</td></tr>
+  <tr><td>WAL 檔無限成長</td><td>解析期 backpressure 未接</td><td>確認 valve + pool idle 邊界有接 backpressure（4.6GB DB 曾長到 22GB WAL）</td></tr>
+  <tr><td>HDD 上 index 極慢</td><td>autocheckpoint 重寫熱頁</td><td>確認 WAL 延遲 + valve（#1231）</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>寫一個 SQL：列出「被超過 5 個檔 import 的檔案」top 10（JOIN edges + nodes，filter kind='imports'）。它對架構分析（找出樞紐、風險集中點）的意義是什麼？</li>
+  <li>為什麼 FTS 要在 bulk load 期間「丟掉 per-row trigger、最後重建一次」？請比較「每行同步」vs「一次重建」在插入成本上的差異。</li>
+  <li>setProjectNameTokens 把專案名從 ranking 降權。為什麼專案名是「不是 symbol 的 symbol」？它在 explore 排序上會如何污染結果？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

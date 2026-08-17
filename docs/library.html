@@ -152,6 +152,55 @@ node analyze.js</code></pre>
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：CI 自動影響報告產生器</h2>
+<p>前面的範例是互動式分析腳本。這裡是把它做成 CI 產物：<strong>每次 build 前自動產生「這次改動會影響誰」的報告</strong>，貼到 PR 上，讓 reviewer 不用自己跑指令。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">影響報告產生器</span></div>
+<pre><code>// impact-report.mjs — 用 Library API 組 PR 報告
+import CodeGraph from '@colbymchenry/codegraph';
+
+const cg = await CodeGraph.open(process.cwd(), { sync: true });
+
+const changedFiles = process.argv.slice(2);   // 從 git diff 餵入
+const report = [];
+
+for (const f of changedFiles) {
+  const nodes = cg.searchNodes(f);            // 該檔的符號
+  for (const { node } of nodes.slice(0, 20)) {
+    const radius = cg.getImpactRadius(node.id, 2);
+    if (radius.length) report.push({ file: f, symbol: node.name, affected: radius.length });
+  }
+}
+
+console.log(JSON.stringify(report, null, 2));
+cg.close();</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：用 <code>open({ sync: true })</code> 讓報告永遠基於最新索引；<code>searchNodes</code> + <code>getImpactRadius</code> 是 CLI <code>query</code>/<code>impact</code> 的程式化對等——同一份資料，只是跑在 CI 的 Node runtime。把「影響清單」變成每個 PR 的常駐產物，等於讓整個團隊無痛享用 blast radius。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：private constructor 的意義。</strong><code>CodeGraph</code> 的 constructor 是 private，一律走 static factory（<code>init</code>/<code>open</code>/<code>recreate</code>）——因為初始化順序有硬性依賴（grammars → DB → layers），開放 <code>new</code> 等於讓使用者踩坑。三個方法預設行為不同：<strong>init 預設不索引、open 預設不 sync</strong>——都要明確傳旗標。CLI 的 <code>codegraph init</code> 之所以「建目錄 + 建圖一步完成」，是因為它內部傳了 <code>{ index: true }</code>。這是「library 保守、CLI 方便」的刻意分歧。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 <code>import</code> 與 <code>require</code> 是兩套實作。實際是<strong>同一個 class 的兩種語法</strong>，行為一致。另一個誤解：以為 library 與 CLI 是不同入口、可能不同步——其實 CLI、MCP server、library <strong>全部驅動同一個 <code>CodeGraph</code> class</strong>，這是架構頁「單一入口」原則的直接後果：你在 CLI 學到的行為，在 library 裡 100% 適用。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td><code>node:sqlite is not supported</code></td><td>Node &lt; 22.5</td><td>升級 Node，或用 bundle runtime（CLI/MCP 不受此限）</td></tr>
+  <tr><td><code>Database is locked</code></td><td>多個 CodeGraph 實例同時寫入</td><td>確認單實例；file lock 會擋住並發索引</td></tr>
+  <tr><td>watch 回呼 throw LockUnavailableError</td><td>另一 process 正在索引</td><td>這是設計行為——watcher 保留 pending files 並重排，等鎖釋放</td></tr>
+  <tr><td><code>indexAll</code> 沒有進度輸出</td><td>沒傳 onProgress 回呼</td><td>傳 <code>onProgress: (p) =&gt; ...</code></td></tr>
+  <tr><td>記憶體暴漲</td><td>大 repo 一次全量載入</td><td>改用 <code>sync()</code> 增量；或分批處理查詢結果</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>如果允許 <code>new CodeGraph()</code>，會有哪些「錯誤初始化順序」？列出具體的失敗情境（例如：DB 未建就 indexAll）。</li>
+  <li>設計一個「每次 build 前自動產生影響報告」的 CI 腳本（用 Library API）。列出你選用的 API、失敗處理（索引不存在、lock 被佔）與輸出格式。</li>
+  <li>init 預設不索引 vs CLI 的 <code>codegraph init</code> 自動建圖——這個「預設值分歧」的設計理由是什麼？如果你是 API 設計者，會怎麼決定？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

@@ -123,6 +123,54 @@ gh attestation verify codegraph-linux-x64.tar.gz \
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：企業 air-gapped 部署 + 團隊 telemetry 政策</h2>
+<p>前面的範例是個人驗證安裝。這裡是企業場景：一台<strong>沒有外網</strong>的 build 機要部署 CodeGraph，且全團隊要統一關閉 telemetry、可對稽核說明「binary 來源可信」。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">air-gapped 部署工作流</span></div>
+<pre><code># ① 在有網的機器上驗證並下載 bundle
+gh attestation verify codegraph-darwin-arm64.tar.gz -R colbymchenry/codegraph
+sha256sum -c SHA256SUMS                    # 比對 checksum
+
+# ② 透過批准的通道（USB / 內部 mirror）搬進 air-gapped 機
+scp codegraph-darwin-arm64.tar.gz build-01:/opt/vendor/
+
+# ③ 在無網機上安裝並統一關 telemetry（三個開關一起）
+codegraph telemetry off
+export CODEGRAPH_TELEMETRY=0
+export DO_NOT_TRACK=1
+
+# ④ 驗證狀態
+codegraph telemetry        # 應顯示 disabled
+
+# ⑤ 對稽核：附上驗證 log 與 attestation 檔案
+#    （證明：SLSA Build L2 簽章 + checksum + 官方 workflow 產出）</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：air-gapped 環境裡「第一次拿到正確 binary」的成本極高，所以驗證必須在<strong>有網端</strong>完成並留下產物；telemetry 的三個開關層層設防，確保 build 機即使被環境變數覆蓋也關得住。最後的稽核證據鏈就是 security 頁「Verified releases」的完整應用。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：信任鏈的三個環。</strong>1) <strong>OIDC trusted publishing</strong>：npm 發行用 OIDC 短期憑證，沒有可被偷的長期 token；2) <strong>provenance attestation</strong>：把每個 npm 版本連到建它的確切 commit 與 workflow run；3) <strong>SLSA v1.0 Build Level 2</strong>：GitHub Release bundles 帶簽署的 build attestation。資料面：一切在 <code>.codegraph/</code> 本機 SQLite，daemon 走 local socket——沒有外部服務。「匿名 telemetry」在<strong>本機聚合為每日總數</strong>後才送出，欄位清單在 repo 內的 telemetry-worker/ 強制。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「100% 本機」=「零網路活動」。實際上 <strong>telemetry 預設是開啟的</strong>（安裝器會先問，但可被忽略），所以「資料不出機器」指的是程式碼與查詢，不包括匿名使用統計。另一個誤解：以為 <code>DO_NOT_TRACK=1</code> 是唯一開關，其實有三個同等有效的開關（CLI 指令、<code>CODEGRAPH_TELEMETRY=0</code>、<code>DO_NOT_TRACK=1</code>）。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td><code>npm audit signatures</code> 對某版本失敗</td><td>2026-07 前的版本無 attestation</td><td>更新到新版本，或改用 GitHub Release 驗證</td></tr>
+  <tr><td>telemetry 顯示 enabled 但想關</td><td>環境變數被 shell/profile 覆蓋</td><td>三個開關一起設；確認 export 順序在最後</td></tr>
+  <tr><td><code>gh attestation verify</code> 失敗</td><td>checksum 不匹配，或來源非官方 CI</td><td>重新下載並先 <code>sha256sum -c</code> 再驗證</td></tr>
+  <tr><td>內網無法安裝 npm 套件</td><td>無外網連線</td><td>從內部 mirror 或離線 bundle 安裝（見 Worked Example）</td></tr>
+  <tr><td>daemon socket 綁定失敗</td><td>多使用者共用目錄 / 權限問題</td><td>檢查 <code>.codegraph/</code> 權限，或用 <code>CODEGRAPH_DIR</code> 分離</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼 npm 用 OIDC trusted publishing 而不是長期 token？以「token 被偷」為情境，比較兩者的攻擊面差異。</li>
+  <li>「本機聚合為每日總數才送出」vs「每次即時送出」在隱私上的差異是什麼？為什麼設計者選擇前者？</li>
+  <li>要讓稽核人員相信「這顆 binary 確實來自官方 CI、未被竄改」，需要哪幾層證據？列出完整驗證鏈。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

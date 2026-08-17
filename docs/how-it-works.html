@@ -151,6 +151,51 @@ codegraph impact UserService --depth 2
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：agent 給出可疑答案時的 Debug 工作流</h2>
+<p>前面的範例是「從零建立圖譜」。這裡是反過來——<strong>當 MCP 給出的答案看起來不對時</strong>，如何用 CLI 逐層驗證，隔離問題出在哪一層。這是在團隊中建立對圖譜信任的關鍵流程。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">可疑答案 debug 流程</span></div>
+<pre><code># ① 圖真的新鮮嗎？（排除「過期」）
+codegraph status            # 看 Last sync + Pending sync
+
+# ② 圖裡真的有這個符號嗎？（排除「漏索引」）
+codegraph query UserService --limit 20
+
+# ③ 邊真的對嗎？（排除「resolver 誤判」）
+codegraph callers UserService.update
+codegraph node UserService.update    # 看 caller/callee 軌跡
+
+# ④ 符號與磁碟一致嗎？（排除「切片錯位」）
+codegraph node "src/services/userService.ts:45"   # 帶行號讀檔
+
+# ⑤ 才輪到「agent 是否誤讀輸出」——這是唯一需要懷疑 agent 的層</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：MCP 與 CLI 驅動同一個 <code>CodeGraph</code> class，所以「CLI 驗證」與「agent 看到的」是同一份圖。逐層隔離（新鮮度 → 存在性 → 邊 → 切片）讓你在怪罪 agent 之前，先排除四個 100% 可機械驗證的層。通常問題出在前三層之一，而修正就是一個 <code>sync</code> 或一個 resolver 修正。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：確定性是信任的來源。</strong>四階段全部是確定性的：抽取由 tree-sitter AST 決定、儲存進 SQLite（WAL + FTS5）、解析靠 import/名稱/框架規則、同步靠檔案事件。沒有 LLM、沒有 embedding——這保證「同一個輸入一定產出同一個圖」。效能上的幾個工程細節：<strong>worker pool 依實際核心數（container-aware）與可用 RAM 決定規模</strong>；解析期 WAL 有 backpressure（4.6GB DB 解析期 WAL 曾長到 22GB）；FTS 在 bulk load 期間「丟掉 per-row trigger、最後重建一次」。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為這個圖是「語義理解」的產物（像 LLM 摘要或 embedding 檢索）。實際上圖是<strong>語法確定的結構</strong>——它知道 <code>foo()</code> 呼叫 <code>bar()</code>，是因為 AST 裡有 call 節點，不是因為「讀懂」了程式。這同時是它的強項（可驗證、可重現）與天花板（dynamic dispatch、reflection 只能靠合成邊補）。另一個誤解：以為 FTS5 搜尋是「全文內容搜尋」像 grep——它比對的是符號名稱與 metadata，不是原始碼內文。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>index 極慢（HDD 上）</td><td>WAL autocheckpoint 重寫熱頁</td><td>確認 WAL 延遲 + valve 啟用（#1231：19 分鐘 → 45 秒）</td></tr>
+  <tr><td>符號數對不上預期</td><td>語言走 fallback、generated 沒排除</td><td>status 看 language 分佈；確認 generated banner 偵測</td></tr>
+  <tr><td>FTS 搜不到剛索引的符號</td><td>FTS 延遲重建窗口內</td><td>等下次 open 自癒，或 <code>codegraph sync</code></td></tr>
+  <tr><td>agent 拿到的答案與磁碟不符</td><td>debounce 窗口（剛編輯完）</td><td>看 staleness banner 並直接 Read 該檔</td></tr>
+  <tr><td>重跑 index 數字跳變</td><td>檔案變動，或引擎版本不同</td><td>對照 <code>extraction-version</code> 與 git state，統一環境</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼「確定性抽取」如此重要？如果改用 LLM 抽取，blast radius 查詢會失去哪個關鍵保證？</li>
+  <li>「一個檔案只跨界一次」如何與 worker pool 共存？Rust kernel 的輸入/輸出格式是什麼？誰負責序列化與分派？</li>
+  <li>列出三種「圖譜給出正確但誤導答案」的情況（不是錯誤，是誤導——例如抓到錯誤同名定義、漏了 dynamic hop）。以及如何讓 agent 察覺。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

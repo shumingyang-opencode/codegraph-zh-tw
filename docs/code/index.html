@@ -143,6 +143,51 @@ codegraph explore "how does getRelevantNodes filter results"
 
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：用「程式碼對照 + codegraph」讀懂一個陌生模組</h2>
+<p>前面的範例是追蹤單一 bug 的根因。這裡是系統性閱讀：你要在一天內讀懂 <code>src/resolution/</code>（解析層）並能回答深問題——只靠收縮塊 + codegraph 查詢，不逐行啃。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">系統性閱讀工作流</span></div>
+<pre><code># ① 先看「大方向」與 callout（每頁都有）——建立心智模型
+#    這頁的 callout：resolver 三策略、chained-call 第二輪、rebind
+
+# ② 從對照頁索引挑一個模組頁（resolution.html）
+#    收縮塊依「職責」分組，先讀 open 的那個（通常是最核心的）
+
+# ③ 對每個不懂的函式，用 codegraph 看它在真實呼叫圖中的位置
+codegraph explore "ReferenceResolver 如何調度三種解析策略"
+codegraph callers resolveAndPersistBatched
+
+# ④ 用 node 帶行號讀關鍵函式的原始檔
+codegraph node "src/resolution/resolver.ts:120"
+
+# ⑤ 收尾：用自己的話重述「這個模組解決什麼、不做什麼」</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：收縮塊是「地圖」，codegraph 是「GPS」——地圖給靜態結構，GPS 給動態關係。兩者搭配才能避免「讀了一堆函式卻不知道它們在整個系統裡的角色」。先建立心智模型，再對照真實呼叫圖，是讀陌生模組最快的路。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：「源碼即文件」的取捨。</strong>程式碼對照的收縮塊刻意做成「signature + 中文用途 + 關鍵邏輯」三層——不逐行註解，因為逐行註解會過期。它搭配 <code>codegraph explore</code> 才完整：收縮塊告訴你「這個函式做什麼」，explore 告訴你「它在呼叫圖裡實際怎麼被用」。頁面順序不是依賴順序——<strong>從 main.html（CodeGraph class）開始、依 graph 邊探索</strong>，才符合真實的資料流。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為收縮塊的 signature 是「完整型別定義」。實際為了可讀性<strong>可能有省略或簡化</strong>（例如泛型長型別）。要精確型別，得看原始碼或 <code>codegraph node</code>。另一個誤解：以為「頁面順序 = 依賴順序」——先 db 再 extraction 再 resolution 的目錄順序，不代表 resolution 依賴 db。真正的依賴要看 codegraph 的邊。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>找不到某個函式的收縮塊</td><td>該函式未收錄，或名稱差異</td><td>用 <code>codegraph query</code> 搜相似名稱；看對應的 code 頁</td></tr>
+  <tr><td>收縮塊與磁碟內容不符</td><td>上游 main 已前進</td><td>本站對齊 c6aaa20；以 <code>codegraph node</code> 為準</td></tr>
+  <tr><td>不知從哪一頁讀起</td><td>缺乏導覽入口</td><td>從 main.html 開始，用 explore 追邊、依興趣深入</td></tr>
+  <tr><td>型別簽章看不懂</td><td>缺 context 或收縮塊簡化</td><td><code>codegraph node</code> 看定義 + callers 理解使用方式</td></tr>
+  <tr><td>頁面載入慢</td><td>一次開太多頁</td><td>本機伺服 + 用 codegraph 先定位，只開需要的頁</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>設計一個「讀懂一個陌生模組」的 5 步流程，每一步標出你要用的 codegraph 指令與預期產出。</li>
+  <li>為什麼「先從 main 開始、依 graph 邊探索」比「照資料夾順序讀」更有效？背後的圖論理由是？</li>
+  <li>如果要為程式碼對照新增「呼叫路徑圖」視覺化，你會把 <code>findPath</code> 的輸出畫成什麼形式（Mermaid？SVG？互動 graph？）？為什麼？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

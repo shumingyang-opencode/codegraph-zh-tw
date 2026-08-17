@@ -140,6 +140,55 @@ codegraph status
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：評估 Objective-C Partial 支援對混合專案的影響</h2>
+<p>前面的範例是乾淨 monorepo。這裡是務實的風險評估：一個 Swift + Objective-C 混合的 iOS app，你想知道<strong>「ObjC 的 Partial support 會讓圖譜漏掉什麼」</strong>，以及要不要用 extensions 對映補救非標準副檔名。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">混合專案評估工作流</span></div>
+<pre><code># ① 索引後先看語言分佈與覆蓋
+codegraph status
+# Languages detected:
+#   swift      62%   objc  38%
+
+# ② 量測 ObjC 的實際解析成果
+codegraph query "@interface" --kind class --limit 20    # classes 有進圖
+codegraph query "@property" --kind property --limit 20  # property 有進圖
+codegraph query "message send" --kind calls --limit 20  # message send 是否成邊
+
+# ③ 找出「斷流點」：ObjC caller 的 callers 是否通到 Swift
+codegraph callers MyLegacyBridge
+
+# ④ 非標準副檔名對映（如果專案用 .mm 以外的自訂副檔名）
+cat > codegraph.json &lt;&lt; 'EOF'
+{ "extensions": { ".bridge": "objective-c" } }
+EOF
+codegraph index --force</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：Partial support 不是「壞」，是「範圍明確」——<code>classes/protocols/methods/@property/#import/message sends</code> 有解析，但 ObjC 的動態 runtime 行為（IMP 替換、NSClassFromString）就沒有。先量測、再決定要不要靠橋接（Swift↔ObjC）補流，比憑直覺相信「有支援就是全支援」可靠。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：雙引擎的真實分工。</strong>「30+ 語言」與「20 語言」不是同一個 promise：<strong>Rust kernel 原生編譯 20 語言</strong>（tree-sitter grammar 編進 binary、逐位元組驗證）；其餘語言與 per-file fallback 走<strong>可攜 TS 引擎</strong>（web-tree-sitter wasm）。兩者產出<strong>相同形狀的圖</strong>，但效能與驗證深度不同。特殊語言各有專屬處理：ArkTS 的 <code>@Component</code> view tree、Terraform 的 resources/modules、Nix 的 callPackage、Solidity 的 events/emit。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「30+ 語言都是同等深度」。實際上只有 20 語言走 Rust kernel，其餘走可攜引擎——「Full support」指的是「有完整抽取與解析」，不代表「有原生編譯效能」。另一個誤解：以為 coverage 100% = 「全部解析成功」。定義其實是<strong>「有至少一個已解析跨檔依賴者的符號來源檔佔比」</strong>——100% 的 Python 不代表它的 dynamic dispatch 全被解析，只代表每個有跨檔依賴的檔案都至少連到一個。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>某語言完全沒被偵測</td><td>副檔名不在支援清單</td><td><code>extensions</code> 對映到受支援語言 id</td></tr>
+  <tr><td>Partial 語言的成員缺漏</td><td>Partial support 的範圍限制</td><td>查支援清單確認該語言的欄位範圍，調整預期</td></tr>
+  <tr><td>覆蓋率 100% 但影響分析仍有缺口</td><td>runtime dispatch / reflection 不在解析範圍</td><td>接受靜態分析前緣；用 include 或手動補節點</td></tr>
+  <tr><td>非標準副檔名被當成錯語言</td><td>extensions 沒設或值打錯</td><td>檢查對映值 + <code>codegraph index --force</code></td></tr>
+  <tr><td>升級後語言統計跳變</td><td>extraction-version 變了</td><td><code>codegraph status</code> 對照版本，必要時 re-index</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>為什麼「Fair coverage」要用「有至少一個已解析跨檔依賴者的符號來源檔佔比」這個定義？若換成「已解析符號數 / 總符號數」，數字會被怎麼灌水？</li>
+  <li>Metal/CUDA 走 C++ 路徑代表什麼限制？CUDA 的 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> launch 語法如何被特判成 calls 邊？</li>
+  <li>你要新增一個語言支援。列出從「grammar 選擇」到「逐位元組驗證出貨」的完整 check-list，每一站標出驗收標準。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

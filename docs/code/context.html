@@ -122,6 +122,51 @@ codegraph explore "fix the login bug in UserService"
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：長 session 的 token 預算調校</h2>
+<p>前面的範例是單次 buildContext。這裡是跨多輪的長 session：agent 反覆 explore，<strong>同一批檔案被重複送進 context window</strong>——你要用 dedup + maxNodes + allowlist 控住 token 預算。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">token 預算調校</span></div>
+<pre><code># ① 開啟 explore dedup：同一對話已顯示過的檔案改回傳 pointer
+export CODEGRAPH_EXPLORE_DEDUP=1
+#    → 已顯示的檔案回傳 path + symbols + 行範圍 pointer（附「檔案沒變」確認）
+#    → 省下的空間給沒看過的程式
+
+# ② 限制單次上下文大小
+#    buildContext(task, { maxNodes: 20, includeCode: true, format: 'markdown' })
+
+# ③ 精簡 MCP 工具面，避免 agent 做多餘查詢
+export CODEGRAPH_MCP_TOOLS=explore,status
+
+# ④ 驗證行為
+codegraph explore "login flow"    # 第一次：完整原始碼
+codegraph explore "login flow"    # 第二次：應回 pointer 而非重送</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：benchmarks 的「殘留上下文佔用更多」不是 bug，是 dense payload 的固有代價——調校方向就是「同一批資料只進一次 window」。dedup 把「重複」變成 pointer，maxNodes 限制單次規模，allowlist 減少工具調度噪音。三者合起來把常駐 footprint 壓回小窗口可接受範圍。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：buildContext 的三段流程。</strong>1) 用 <code>GraphQueryManager</code> 找相關候選（依關鍵字/檔案/符號）；2) 用 <code>GraphTraverser</code> 帶出呼叫路徑與 blast radius；3) 抓原始碼——<strong>從磁碟重讀、逐行編號、逐位元組對齊</strong>。ranking 有兩個刻意修正：<strong>專案名 token 降權</strong>（它命名整個 repo，不是 symbol）、<strong>generated/ambient .d.ts 降權</strong>（避免只宣告 <code>Body</code>/<code>Message</code> 這類常見名的檔霸佔答案）。<code>explore dedup</code> 在檔案沒變時回傳 pointer，但<strong>若檔案被編輯過則永遠整檔重顯</strong>——pointer 的信任前提是「沒變」。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 explore 的原始碼是「從圖譜讀的」。實際每次呼叫都<strong>重讀磁碟</strong>——圖譜存的是節點與邊的位置資訊，原始碼永遠以磁碟為準（#1474：檔案變過時切到「整檔顯示」或「拒絕切片」模式，確保不回傳錯誤切片）。另一個誤解：以為 dedup 一律省 token。檔案被編輯過就會整檔重顯——所以「沒變」是 pointer 的前提，省 token 不是無條件的。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>結果與任務不相關</td><td>任務描述太泛</td><td>加函式名或檔案路徑等具體關鍵字</td></tr>
+  <tr><td>原始碼與磁碟不符</td><td>debounce 窗口內剛編輯</td><td>看 staleness banner；直接 Read 該檔</td></tr>
+  <tr><td>結果塞爆窗口</td><td>maxNodes 太高</td><td>降 <code>maxNodes</code> + 開 dedup</td></tr>
+  <tr><td>同一檔反覆出現在回應</td><td>dedup 關閉，或檔案被編輯過</td><td>確認 <code>CODEGRAPH_EXPLORE_DEDUP=1</code>；檔案沒變才有 pointer</td></tr>
+  <tr><td>ambient .d.ts 霸佔答案</td><td>常見名（Body/Message）聲明被當候選</td><td>ranking 已降權；確認 generated/ambient 偵測有跑</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>「verbatim, current on-disk source」的 #1474 模式切換：檔案變過時為何要「整檔顯示或拒絕切片」？回傳錯誤切片會造成什麼具體後果？</li>
+  <li>為什麼專案名要從 ranking 降權？設計一個例子說明專案名 token 如何污染 explore 的相關性排序。</li>
+  <li>dedup pointer 的前提是「檔案沒變」。如果檔案變了，為什麼必須整檔重顯而不是重送 pointer？pointer 會誤導 agent 到什麼程度？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

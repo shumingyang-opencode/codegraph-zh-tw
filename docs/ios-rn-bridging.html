@@ -116,6 +116,52 @@ codegraph query NativeEventEmitter --kind import
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：大型 Swift/ObjC 混血 app 的跨語言影響評估</h2>
+<p>前面的範例是追蹤單一 RN Native Module。這裡是大型原生 app：<strong>Swift 呼叫被自動橋接的 ObjC selector</strong>，你要改一個 legacy ObjC method，先評估「誰會透過 Swift 被炸到」。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">跨語言影響評估工作流</span></div>
+<pre><code># ① 找出該 selector 的 ObjC 定義
+codegraph query "sendMessageWithBody" --kind method
+
+# ② 看它的 callers——會包含「透過 Swift→ObjC bridge」進來的邊
+codegraph callers sendMessageWithBody --limit 50
+# 注意 provenance 標記：heuristic 邊 = Swift 側橋接進來
+
+# ③ 驗證 heuristic 邊的來源 channel
+codegraph explore "sendMessageWithBody 的呼叫者與橋接來源"
+
+# ④ 評估影響半徑（含跨語言 hop）
+codegraph impact sendMessageWithBody --depth 2
+
+# ⑤ 對「可疑」的邊用手動確認
+codegraph node "src/legacy/MessageSender.m:88"   # 帶行號讀原始檔</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：純 tree-sitter 在 Swift↔ObjC 邊界就斷了——Swift <code>obj.foo(bar:)</code> 與 ObjC selector <code>-fooWithBar:</code> 需要 <code>@objc</code> auto-bridging 規則（含 Cocoa preposition 前綴）才能接起來。改 ObjC method 若不看 Swift 側的 callers，影響評估就是殘缺的。先看帶 provenance 的邊、再手動抽查，是對 heuristic 邊的正確態度。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：8 種邊界的合成機制。</strong>Swift↔ObjC 靠名稱規則（<code>@objc</code> 暴露 + preposition 前綴 <code>With/For/By/In/On/At</code>…）跨界；RN legacy bridge 解析 <code>RCT_EXPORT_METHOD</code>/<code>@ReactMethod</code> 的 macro/annotation；TurboModules 把 <code>Native&lt;X&gt;.ts</code> spec interface 當 ground truth；native→JS events 依<strong>字面 event name</strong> 合成跨語言通道；Expo Modules 解析 DSL 字面值；Fabric/Paper view components 用慣例名 + suffix（<code>View</code>/<code>ComponentView</code>/<code>Manager</code>/<code>ViewManager</code>）橋到 native。每個合成邊都標 <code>provenance:'heuristic'</code> 與穩定 <code>metadata.synthesizedBy</code> channel——agent 一眼能看出這個 hop 的來源。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 heuristic 邊與 AST 邊「同等可信」。實際上它們是<strong>推論</strong>——Swift <code>foo(bar:)</code> 橋到 <code>-fooWithBar:</code> 靠的是命名規則，命名不合慣例就斷，名稱衝突就可能連錯。可追溯性（provenance + synthesizedBy）不是裝飾，是讓你能<strong>審查每個推論</strong>。另一個誤解：以為橋接萬能——event name 若是變數（<code>"evt" + id</code>）而不是字面值，通道就合成不出來，這是靜態分析的誠實邊界。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>Swift→ObjC 連結斷掉</td><td>沒 <code>@objc</code> 暴露，或 selector 命名不合 preposition 慣例</td><td>確認 <code>@objc</code> 已加；檢查方法名的 preposition 前綴</td></tr>
+  <tr><td>RN 事件通道沒進圖</td><td>event name 是變數（非字面值）</td><td>這屬解析極限；手動補節點或文件說明</td></tr>
+  <tr><td>TurboModule 沒連到 native impl</td><td>Codegen spec 不符 ground truth</td><td>確認 <code>Native&lt;X&gt;.ts</code> spec interface 完整且命名一致</td></tr>
+  <tr><td>heuristic 邊指向錯 target</td><td>名稱衝突或非標準寫法</td><td><code>codegraph node</code> 手動驗證；用 synthesizedBy 追蹤來源 channel</td></tr>
+  <tr><td>Fabric component 沒對到 native</td><td>慣例 suffix 命名不符</td><td>檢查 <code>View/ComponentView/Manager/ViewManager</code> 命名規則</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>Swift <code>obj.foo(bar:)</code> 要橋到 ObjC 的 <code>-fooWithBar:</code>。列出 resolver 需要做的名稱轉換步驟，並說明為什麼 Cocoa preposition 前綴（With/For/By…）是規則的必要部分。</li>
+  <li>為什麼每個 bridge 產出的邊要標 <code>provenance:'heuristic'</code>？如果 agent 把 heuristic 邊當 AST 邊同等信任，會發生什麼具體問題？</li>
+  <li>設計一個新 bridge channel（例如新增 `rn-event-channel` 的合成邊）的驗證流程：要在哪些真實 repo 上驗證、驗證什麼，才算可信出貨？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

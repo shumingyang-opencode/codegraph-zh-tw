@@ -137,6 +137,52 @@ codegraph files --max-depth 2 | head -20</code></pre>
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：雙 VCS legacy 專案的索引策略</h2>
+<p>前面的範例是乾淨 monorepo。這裡換成更棘手的 legacy：專案同時用 git 與 SVN，<strong>真正的原始碼被 .gitignore 掉</strong>（公司強制用 SVN 管 <code>src/</code>），同時已 commit 的 vendored theme 躺在 <code>static/</code>。你要讓圖譜只看「人寫的程式」。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">legacy 設定實作</span></div>
+<pre><code># ① 檢查「人寫的程式」是否真的被 gitignore 排除
+git check-ignore src/App.ts           # 輸出 src/App.ts → 確實被擋
+
+# ② 在 codegraph.json 用 include 強制拉回（exclude 的反面）
+cat > codegraph.json &lt;&lt; 'EOF'
+{
+  "include": ["src/", "Tools/"],
+  "exclude": ["static/", "**/vendor/**", "**/*.min.js"]
+}
+EOF
+
+# ③ 重新索引並驗證
+codegraph index --force
+codegraph files --filter "src/" | head -20   # 確認 src/ 進圖
+codegraph query static   # 應該查不到 static 的符號</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：`.gitignore` 無法丟掉已 commit 的目錄，也無法「拉回」被自己 ignore 掉的檔案——所以雙向要靠 <code>codegraph.json</code>：<code>include</code> 救回真原始碼、<code>exclude</code> 丟掉已 commit 的噪音。顯式 <code>exclude</code> 永遠優先於 <code>include</code>，這個優先權是這個設定能同時成立的原因。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部語意：三層排除的優先權。</strong>CodeGraph 的排除語意是疊加的，從低到高：<strong>內建跳過</strong>（<code>node_modules</code>、<code>dist</code>、<code>.git</code>…）→ <strong>gitignore</strong>（git repo 讀 git；非 git 讀 .gitignore）→ <strong>codegraph.json exclude</strong>。要拉回某個東西，只有 <code>include</code> 做得到，而且內建跳過<strong>永不重開</strong>。另外一個關鍵細節：<code>includeIgnored</code> 只救回「embedded git repos」，不是普通被 ignore 的原始碼——很多人的直覺會拿錯工具。pattern 是 repo-root-relative 比對，不是對絕對路徑。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「exclude 用 glob 對整個絕對路徑比對」。實際是對 <strong>repo-root-relative 路徑</strong>比對的 gitignore 風格 pattern——寫成 <code>/abs/path</code> 或帶前導 slash 的寫法行為可能不如預期。另一個誤解：以為改了 extensions 對映後下次查詢就生效，其實需要 <code>codegraph index</code> 重跑（metadata 已寫進 DB）。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>改了 extensions 但沒生效</td><td>沒 re-index</td><td><code>codegraph index --force</code> 重跑</td></tr>
+  <tr><td>include 拉不回某目錄</td><td>該目錄在內建排除清單（如 node_modules）</td><td>內建不可覆蓋——改用 rename 或 symlink 策略繞過</td></tr>
+  <tr><td>已 commit 的 vendor 還是進圖</td><td>只寫 .gitignore、沒寫 exclude</td><td>在 <code>codegraph.json</code> 的 <code>exclude</code> 列出</td></tr>
+  <tr><td>Windows/WSL 兩邊索引不同步</td><td>兩邊共用同一 <code>.codegraph/</code></td><td>用 <code>CODEGRAPH_DIR=.codegraph-win</code> 分開</td></tr>
+  <tr><td>某副檔名被當成錯語言</td><td>extensions 對映值打錯語言 id</td><td>檢查對映值是否為受支援語言 id，再 re-index</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>一個專案把 <code>Tools/</code> 寫進 .gitignore。為什麼 <code>.gitignore</code> 的 <code>!Tools/</code> 無法救回它、而 <code>include: ["Tools/"]</code> 可以？列出兩者在機制上的行為差異。</li>
+  <li>解釋「內建排除永不重開」的設計理由。如果硬要索引 node_modules，你能想出哪些 workaround？各有什麼代價？</li>
+  <li><code>codegraph.json</code> 該 commit 嗎？為什麼？哪些設定（如 <code>CODEGRAPH_DIR</code>）不該 commit？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

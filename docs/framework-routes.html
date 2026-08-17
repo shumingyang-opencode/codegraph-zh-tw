@@ -119,6 +119,52 @@ codegraph impact usersController.list --depth 2
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：Rails → FastAPI 遷移的 Route Parity 稽核</h2>
+<p>前面的範例是在單一框架內追蹤請求。這裡是遷移場景：把一個 Rails app 搬到 FastAPI，上線前要確認<strong>「每條舊 URL 都有新對應」</strong>，且 handler 對齊。這是 route 節點最被低估的用法。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">route parity 工作流</span></div>
+<pre><code># ① 在舊 repo 抓全部 route
+git clone --depth 1 repo-old && cd repo-old && codegraph init
+codegraph query "" --kind route --json | jq -r '.results[].name' > /tmp/old-routes.txt
+
+# ② 在新 repo 抓全部 route
+cd ../repo-new && codegraph init
+codegraph query "" --kind route --json | jq -r '.results[].name' > /tmp/new-routes.txt
+
+# ③ 差集 = 還沒搬或搬漏的 URL
+comm -23 /tmp/old-routes.txt /tmp/new-routes.txt   # 舊有新的沒有
+comm -13 /tmp/old-routes.txt /tmp/new-routes.txt   # 新的多出來（可能是有意的重構）
+
+# ④ 對每一條「斷裂」URL，從 handler 反查 source
+codegraph callers /api/users   # 看 Rails 側 handler（route → controller#action）
+codegraph callers /api/users   # 看 FastAPI 側 handler（route → function）</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：路由是公開 API 的契約。用 route 節點把兩邊的「URL 集合」機械式比對，比人眼掃 routes 檔可靠——尤其 URL 數上百條時。剩下來的才是真正需要人工判斷的語意差異（參數改名、REST 動詞調整）。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：detect() 的時機是設計細節。</strong>framework resolver 的 <code>detect()</code> 在「檔案存在前」就跑一次（createResolver 建在 index 之前），所以 indexAll 在 populate 後必須 <code>resolver.initialize()</code> + <code>runPostExtract()</code> 重跑偵測——否則依檔案清單的 detect 會全 return false 而<strong>靜默棄權</strong>。跨檔 finalization（NestJS RouterModule prefixes）也在此時完成。這解釋了為什麼「同一個 repo 重跑 index」結果可能不同：第一次可能少了依賴 populate 順序的 route。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「route 覆蓋率 = 框架支援品質」。實際覆蓋率是<strong>在 canonical app 上實測的</strong>：Explicit 框架（Express 100%、FastAPI 98%）高，convention/reflection 較重的（Spring 83.3%、Django 74.1%）誠實停在「靜態分析天花板」——框架用 DI container 或動態 URL 時，route 節點就是抓不到。另一個誤解：以為 route 節點一定連到「正確」的 handler，名稱衝突或慣例誤判時它會連錯，需要人工驗證。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>找不到某條已知存在的路由</td><td>寫法不在支援範圍，或 detect() 未重跑</td><td>確認框架支援清單與寫法慣例；檢查 runPostExtract 有執行</td></tr>
+  <tr><td>route 連到錯的 handler</td><td>名稱衝突或慣例誤判</td><td><code>codegraph node</code> 手動驗證，必要時改寫法或補 resolver</td></tr>
+  <tr><td>相同路由重複出現多次</td><td>include()/blueprint 被展開多次</td><td>檢查是否有重複 import 或 prefix 疊加</td></tr>
+  <tr><td>覆蓋率偏低且無法改善</td><td>框架用 reflection/DI</td><td>接受靜態分析天花板；用 include 補已知入口</td></tr>
+  <tr><td>動態路由（URL 由 DB/config 產生）沒進圖</td><td>非靜態字面，無法解析</td><td>這屬解析極限，需手動補節點或文件說明</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>遷移 parity 檢查中，URL 參數語法不同（Rails <code>/users/:id</code> vs FastAPI <code>/users/{id}</code>）會讓 comm 誤判為斷裂。設計一個正規化規則，並說明哪種差異該忽略、哪種該人工審。</li>
+  <li>Spring 用 annotation、Express 用 method chain——為什麼前者覆蓋率較低？「靜態分析天花板」的具體來源（DI、annotation 組合、reflection）各在哪裡斷掉？</li>
+  <li>Laravel 的 handler 是 dotted string（<code>Controller@action</code>）。resolver 要如何驗證該字串真的指向存在的 method？如果指向不存在的 method，你希望圖譜怎麼表示——斷掉的邊、警告、還是直接不建邊？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

@@ -107,6 +107,55 @@ claude -p "回答：buildContext 的 callers 有哪些？" \
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：在自己 repo 重跑最小 A/B + 殘留上下文決策</h2>
+<p>前面的範例是「理解官方方法論」。這裡是實際應用：你的團隊想在自己的中型 repo 上確認「CodeGraph 值不值得上」，並解決小 context window 的殘留上下文問題——用 20 分鐘跑一個最小但可信的對照。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">最小 A/B 實作</span></div>
+<pre><code># ① 準備：索引一次
+codegraph init
+
+# ② WITH arm（啟用 CodeGraph）
+claude -p "列出 buildService 的 callers 並解釋影響" \
+  --strict-mcp-config \
+  --mcp-config '{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}'
+
+# ③ WITHOUT arm（空 MCP config，兩邊都封 CLI）
+claude -p "列出 buildService 的 callers 並解釋影響" \
+  --strict-mcp-config --mcp-config '{}'
+
+# ④ 各跑 4 次取中位數；記錄工具呼叫數、時間、token
+
+# ⑤ 殘留上下文決策：小窗口長 session 用
+CODEGRAPH_MCP_TOOLS=explore,status    # 只留最少工具
+CODEGRAPH_EXPLORE_DEDUP=1             # 同一對話不重送已看過的檔
+#   並在 buildContext 層面限制 maxNodes 避免一次塞爆</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：官方數字是用 VS Code、Django 那種規模跑出來的，你的 repo 規模不同必須自己量。重點是<strong>守住方法論</strong>（strict MCP config、封 CLI、4 runs 中位數）——只要對照公平，數字縮水也是有用的結論。殘留上下文的調校（dedup + maxNodes + 最少工具）正是把「較大常駐 footprint」壓回可接受的關鍵。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：為什麼「殘留上下文較多」是真的。</strong>CodeGraph 回傳一坨 dense、逐字元對齊的 payload——它是「處理較少 token」（throughput）的代價。grep-and-read agent 則 churn 很多會被逐出的小結果，所以 window 裡剩下的反而少。兩者同時為真：<strong>處理較少 token 與較大常駐 footprint</strong>。方法論的另一個關鍵是 <strong>CLI 封鎖</strong>：WITHOUT arm 若沒封，agent 會自己找到 CLI 用 Bash 呼叫（官方 28 次跑中 26 次如此），讓「WITHOUT 沒工具」的假設破功。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「88% 更少工具呼叫 = token 一定更少」。不一定——<code>residual context</code> 顯示 CodeGraph 反而<strong>多 80%</strong>。它是「省每次查詢的處理量」但「留更多常駐」。另一個誤解：以為這些數字對所有問題普遍成立——其實「成本」欄只對需要 discovery 的架構/影響問題有優勢，簡單問題（Django 13% 省、Gin 打平）幾乎無差。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>自己的 A/B 結果波動大</td><td>LLM 非確定性 + 樣本不足</td><td>≥4 runs/arm 取中位數，問題寫死不要變</td></tr>
+  <tr><td>WITHOUT arm 意外變快</td><td>agent 自己找到 CLI 用 Bash 呼叫</td><td>sanitized PATH + PreToolUse hook 封鎖所有 codegraph 呼叫</td></tr>
+  <tr><td>殘留上下文爆量、小窗口撐爆</td><td>dense payload 留在 window</td><td>開 dedup、降 maxNodes、精簡 allowlist</td></tr>
+  <tr><td>成本欄幾乎沒省</td><td>問題本身不需 discovery</td><td>換架構/影響類問題；或接受「此類問題無優勢」的結論</td></tr>
+  <tr><td>WITH arm 出現多次 explore</td><td>單一問題被拆多段探索</td><td>檢查問題是否單一聚焦；過於發散會吃掉優勢</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>解釋「CLI 封鎖」為何是可信度的關鍵。若不封，WITHOUT arm 的「工具呼叫數」會如何被污染？（官方數據：28 次跑中 26 次會偷用 CLI。）</li>
+  <li>throughput（處理的 token/成本）與 residual context（session 結束時 window 剩多少）是兩個相反指標。設計一個能同時呈現兩者的報告格式，讓決策者一眼看懂。</li>
+  <li>為什麼「檔案讀取七個 repo 全歸零」是最強信號？它比時間、成本少了哪些干擾因子？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

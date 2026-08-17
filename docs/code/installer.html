@@ -80,6 +80,56 @@
 <div class="callout"><strong>看完這頁你應該能說出</strong>：新增 agent 的檔案對應、Codex 的 TOML 為何手刻、opencode 的 jsonc 編輯為何要 surgical、以及 instructions 段落為什麼存在（sub-agent 看不到 MCP 指引）。</div>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：新增一個全新 agent target</h2>
+<p>架構頁說「新增 agent = 一個新檔案 + registry 一列」。這裡把這句話變成完整實作：你的團隊用一個內部 agent harness，要把它加進 <code>codegraph install</code> 的支援清單。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">新增 target 工作流</span></div>
+<pre><code># ① 實作 AgentTarget interface（src/installer/targets/myagent.ts）
+#    - detect(): agent 是否已安裝
+#    - configPath / configFormat: 設定檔位置與格式（jsonc/json/toml）
+#    - install(): 寫入 MCP server 設定 + instructions 段落
+#    - uninstall(): 反向移除（保留使用者原有內容）
+
+# ② 註冊到 targets/registry.ts
+#    import { myagentTarget } from './myagent';
+#    export const targets = [..., myagentTarget];
+
+# ③ 驗證偵測
+codegraph install    # 清單應出現 myagent
+
+# ④ 驗證 round-trip（安裝 → 重裝 → 反安裝）
+codegraph install --agent myagent
+codegraph install --agent myagent    # 重裝：使用者註解與排版要存活
+codegraph uninstall --agent myagent  # 乾淨移除，不留殘留
+
+# ⑤ 驗證 instructions 段落有寫進 AGENTS.md / CLAUDE.md</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：介面（<code>AgentTarget</code>）把「支援一個 agent」所需的全部行為收斂成五個職責——新增者不用碰其它 target 的邏輯。重點驗證在 <strong>round-trip</strong>：安裝器最容易被罵的就是「動了我的設定檔」，所以 surgical 編輯（jsonc-parser / 手刻 TOML）與 round-trip 存活是驗收關鍵。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：三個被誤解的邊界。</strong>① <strong>安裝器不索引程式</strong>——CLI 安裝、agent 設定、專案索引是三個獨立階段（install.sh / codegraph install / codegraph init），別混在一起。② <strong>Codex 的 TOML 用手刻 serializer</strong>——只處理 <code>[mcp_servers.codegraph]</code>，sibling tables 與 <code>[[array_of_tables]]</code> 原樣保留，不引入新 dependency。③ <strong>opencode 的 jsonc 用 jsonc-parser 做 surgical 編輯</strong>——使用者的註解與排版在 re-install/uninstall round-trip 後存活。另有 marker-fenced instructions 段落：主 agent 收到 MCP initialize 指引，但 sub-agent 與非 MCP harness 收不到，所以要寫進 instructions 檔。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為安裝器會順便索引專案。實際<strong>它只接 agent</strong>——裝完 <code>codegraph install</code> 後還要在專案裡跑 <code>codegraph init</code> 才有索引。另一個誤解：以為手刻 TOML serializer 是「過度工程、省事引個套件就好」。實際「不破壞使用者設定」在 TOML 上極難——尤其 <code>[[array_of_tables]]</code> 與註解的位置——手刻是為了「只動我們該動的那一格」的承諾。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>install 清單沒列某 agent</td><td>target 的 detect() 回 false</td><td>檢查偵測邏輯（agent 是否已安裝、版本偵測）</td></tr>
+  <tr><td>重裝後使用者註解消失</td><td>用了整檔覆寫而非 surgical 編輯</td><td>改用 jsonc-parser / 手刻 TOML，只動 codegraph 區塊</td></tr>
+  <tr><td>uninstall 後殘留段落</td><td>marker-fenced 格式不一致</td><td>確認 marker 前後綴與 install 時寫入的完全一致</td></tr>
+  <tr><td>設定被寫進錯誤檔案</td><td>configPath 邏輯錯</td><td>檢查該 target 的 config 路徑解析（環境變數、家目錄）</td></tr>
+  <tr><td>裝完 agent 不用 codegraph</td><td>instructions 段落沒寫或格式不被讀</td><td>確認有寫入 marker-fenced 段落且被該 agent 讀取</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>「新增 agent = 一個新檔案 + registry 一列」的擴充性設計，是否足以處理「同一個 agent 有多種 surface（如 Copilot 的三種 surface）」？若要支援，interface 需要怎麼擴充？</li>
+  <li>為什麼 Codex 的 TOML 要手刻 serializer 而不是引一個 TOML 套件？「不破壞使用者設定」在 <code>[[array_of_tables]]</code> 上有多難？</li>
+  <li>設計一個新 agent target 的驗收清單：偵測、config 路徑、寫入、instructions、uninstall round-trip——每一項的驗證方法與通過標準。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

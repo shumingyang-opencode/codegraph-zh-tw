@@ -119,6 +119,54 @@ codegraph impact usersHandler --depth 2</code></pre>
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：大型 monorepo × 跨服務 trace × MCP</h2>
+<p>前面的範例只在一支 app 內追蹤請求。真實世界更常見的場景是<strong>40+ package 的 monorepo</strong>：前端（TS）、後端 API（Go）、資料處理（Python）混在一起，服務之間靠 HTTP / message queue 溝通。你被要求在大規模 refactor 前產出「跨服務依賴報告」，並把結論交給 AI agent 驗證。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">monorepo 分析工作流</span></div>
+<pre><code># ① 零設定索引整個 monorepo（副檔名自動分派語言）
+codegraph init
+
+# ② 先看 package 佈局，找服務邊界
+codegraph files --max-depth 2
+
+# ③ 鎖定跨服務的關鍵符號
+codegraph query "PaymentGateway" --kind class
+
+# ④ 一次 explore 拉出跨服務完整呼叫路徑（含 dynamic-dispatch hop）
+codegraph explore "checkout 從 web → payment → notification 的完整路徑"
+
+# ⑤ 量化 refactor 的 blast radius
+codegraph impact PaymentGateway --depth 3
+
+# ⑥ 把結果丟進 MCP agent session 驗證
+#    agent 用 codegraph_explore 就能自己追問「改 payment 會影響哪些服務」</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：單一入口 + 零設定讓「一個 index 涵蓋整個 monorepo」成立；explore 的呼叫路徑包含 grep 追不到的 dynamic-dispatch 跳躍（callback、interface→impl），跨服務 hop 一次可見；impact 的數字直接變成 refactor 的風險清單。用 CLI 產出報告、用 MCP 讓 agent 接手追問——兩者驅動同一個 <code>CodeGraph</code> class，答案一定一致。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：facade 只是門面。</strong><code>CodeGraph</code> class 是典型 facade pattern——它不做事，只把四層接起來：<code>files → ExtractionOrchestrator（Rust kernel 一次跨界）→ DB（SQLite/WAL/FTS5）→ ReferenceResolver（多輪 pass）→ GraphTraverser → ContextBuilder</code>。關鍵在「<strong>一個檔案只跨界一次</strong>」：Rust kernel 把 tree-sitter grammar 編進 binary，整份檔案一次解析完再回傳結果，而不是每個符號都穿越一次 N-API 邊界——1000 檔專案就是 1000 次跨界 vs 數萬次的差別。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：很多人以為「Rust kernel = 20 份獨立的完整解析器」。實際上 kernel 是<strong>共享的 tree-sitter runtime + 每語言一份 walker 規格</strong>；而且「解析成什麼節點」的規格<strong>同時存在 TS 可攜引擎與 Rust 兩邊</strong>，靠「逐位元組驗證」保證一致——Rust 只負責「快」，不負責「決定語意」。另一個常被誤解的假設是「pipeline 是同步直線」：其實 resolver 有多輪 pass、WAL checkpoint 有背景 valve、重解析在 worker pool——看到「index 花了 1.7s」不是單執行緒跑完的。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>某語言的檔案永遠不進圖</td><td>走 per-file fallback 且 grammar 載入失敗</td><td><code>codegraph status</code> 看 error 計數；重跑 <code>codegraph init</code> 重載 grammars</td></tr>
+  <tr><td>查詢結果與磁碟內容不符</td><td>索引過期（watcher 未在跑）</td><td><code>codegraph sync</code>，或確認 daemon 有啟動</td></tr>
+  <tr><td>install 後新 agent 沒被列</td><td>registry 沒註冊，或 target 的 detect() 回 false</td><td>檢查 <code>targets/registry.ts</code> 與該 target 的偵測邏輯</td></tr>
+  <tr><td>跨服務 trace 斷在 route 節點</td><td>framework resolver 沒認得該路由寫法</td><td>確認寫法符合慣例；檢查 <code>runPostExtract</code> 是否重跑 detect</td></tr>
+  <tr><td>index 卡住很久不動</td><td>大目錄未排除，或 WAL 延遲被關</td><td>排除 <code>node_modules</code>/<code>dist</code>；確認 <code>CODEGRAPH_NO_WAL_DEFER</code> 未設</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>假設你要新增「module」節點層級，讓 explore 能回傳「某 package 的邊界摘要」。從 schema.sql、extraction、resolution 到 context 格式，各列一處你必須改動的地方。</li>
+  <li>解釋「一個檔案只跨界一次」為何是效能關鍵。對 1000 檔、每檔平均 30 個符號的專案，「每檔一次」vs「每符號一次」的跨界次數各是多少？</li>
+  <li>給定「查某 symbol 的 callers 回傳空結果」，列出至少三種可能原因，並為每一種寫出對應的驗證指令。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

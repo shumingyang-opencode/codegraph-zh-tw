@@ -122,6 +122,54 @@ codegraph status
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：大型 repo 的 debounce 調校 + CI pre-flight sync</h2>
+<p>前面的範例是觀察單一檔案的自動同步。這裡是兩件工程實務：在 <strong>27,000 檔的 Swift compiler repo</strong> 上把 debounce 調到不會「每次儲存都重同步」，以及 sandbox CI 環境的 pre-flight sync。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">調校工作流</span></div>
+<pre><code># ① 大型 repo：把 debounce 調大，避免編輯連發觸發多次重同步
+export CODEGRAPH_WATCH_DEBOUNCE_MS=8000    # 合法範圍 [100ms, 60s]
+
+# ② 排除 build 產物，減少 watcher 雜訊
+#    (swift build 產物、.build/ 已是預設排除，確認無誤)
+
+# ③ 驗證 pending 狀態
+codegraph status
+# ### Pending sync:
+#   .build/...          (excluded)   ← 確認排除生效
+#   Sources/Model.swift (modified 2s ago)
+
+# ④ sandbox / CI（watcher 常不可用）：pre-flight sync
+codegraph sync   # 在 agent 工作前先對帳一次
+
+# ⑤ 大型 repo 單檔編輯的預期成本
+#    中型 repo ~0.3s；27,000 檔 Swift repo ~0.4s</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：debounce 是「新鮮度 vs 重同步成本」的旋鈕——repo 越大、編輯越密集，旋鈕越該調大；CI 沒有長駐 watcher，所以「手動 sync 一次」是成本最低的對帳。兩者都是「把三層機制用對」的實例：watcher 處理互動編輯、catch-up 處理離線編輯、pre-flight sync 處理沒有 watcher 的環境。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：三層各自防住的缺口。</strong>① watcher（FSEvents/inotify/RDCW）捕抓 create/modify/delete，debounce 折疊編輯連發；② staleness banner 誠實標出「debounce 窗口內被引用但未入索引」的檔案——agent 看到 <code>⚠️</code> 會先 Read 再作答（已用 Claude Code 驗證）；③ connect-time catch-up 在 MCP server 重連時，用 <code>(size, mtime) + content-hash</code> 對帳，吸收「沒有 server 期間」的編輯（git pull、別的 editor、前一個 session）。<strong>sync 不是「重新掃描」</strong>：它只載變動檔的 unresolved refs、重試先前 failed 的 refs（#1240）、修復定義增減造成的 stale 邊（CG-33 rebind）、清掃被 kill 的解析 pass 留下的 orphan rows（#1187）。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為 debounce 是固定 2 秒。實際是<strong>可調 [100ms, 60s]</strong>，且調完立刻生效。另一個誤解：以為「auto-sync 就保證圖永遠新鮮」。在 debounce 窗口內圖就是舊的——所以第三層（staleness banner）才存在，它的存在正是「圖可能舊」的誠實承認。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td>新檔一直顯示 pending</td><td>watcher 未啟動（sandbox）或 debounce 過大</td><td>檢查 <code>CODEGRAPH_NO_DAEMON</code>；縮小 debounce 或手動 sync</td></tr>
+  <tr><td>sync 很快但圖還是錯</td><td>failed-ref 重試沒成功</td><td>再 <code>codegraph sync</code> 一次，或 <code>codegraph index --force</code></td></tr>
+  <tr><td>編輯連發造成多次重同步</td><td>debounce 太小（如 100ms）</td><td>調高 <code>CODEGRAPH_WATCH_DEBOUNCE_MS</code></td></tr>
+  <tr><td>停機期間的編輯沒進圖</td><td>connect-time catch-up 未觸發</td><td>重連後第一次呼叫應吸收；確認 daemon 有重啟</td></tr>
+  <tr><td>大型 repo 索引吃滿 CPU</td><td>build 產物沒排除、debounce 過小</td><td>排除 build 目錄 + 調大 debounce</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>debounce 的 trade-off：太大 → agent 拿舊答案；太小 → 每次儲存都重同步。依 repo 規模與編輯頻率，寫出你的選擇規則。</li>
+  <li>catch-up 用 <code>(size, mtime) + content-hash</code> 對帳，為何不直接全量 re-index？content-hash 碰撞的風險如何被吸收？</li>
+  <li>畫一張「編輯 → debounce 窗口 → sync → agent 查詢」的時序圖，標出 staleness banner 會被觸發的窗口，並說明 agent 此時該怎麼應對。</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

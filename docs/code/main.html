@@ -186,6 +186,51 @@ const cg = await CodeGraph.open('/path/to/existing', { sync: true });
 </ul>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🔍 進階真實情境 Worked Example：長壽 MCP daemon 的 .codegraph 被刪重建自癒</h2>
+<p>前面的範例比較 init 與 open 的預設行為。這裡是長壽進程的真實災難：git worktree 被移除再重加，或有人 <code>rm -rf .codegraph</code> 後重新 <code>codegraph init</code>——你開著的 fd 指向已 unlink 的 inode，<strong>永遠看不到新索引</strong>。</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">自癒工作流</span></div>
+<pre><code># ① 災難：.codegraph 被刪重建
+rm -rf .codegraph && codegraph init
+
+# ② 舊的 MCP daemon connection 還開著——但它不自知
+codegraph status      # 統計還是「舊的」嗎？
+
+# ③ reopenIfReplaced 接手：偵測到 isReplacedOnDisk()
+#    → 先開新檔（失敗則舊 handle 留著、下次再試）
+#    → 成功後在途交換 handle
+#    → 既有 connection 不用重啟就自癒（POSIX-only）
+
+# ④ 驗證自癒
+codegraph status      # 應該看到新索引的統計
+codegraph query ExtractionOrchestrator --limit 5</code></pre>
+</div>
+<p><strong>為什麼走這條路徑</strong>：重啟 server 是治標，<code>reopenIfReplaced</code> 是治本——它把「.codegraph 被刪重建」當成正常事件而非例外，MCP daemon 的既有 connection 在途交換 handle 後繼續服務。這是「長壽進程 × 可變索引目錄」這個組合下，最容易忽略的穩健性細節。</p>
+
+<h2>🔬 深入原理擴充</h2>
+<p><strong>內部架構：indexAll 的加速細節。</strong>① <strong>WAL 延遲 checkpoint</strong>：預設 1000-page autocheckpoint 在大量寫入時會重寫熱頁（實測 ~95% 磁碟 I/O），<code>WalCheckpointValve</code> 在 worker thread 背景 PASSIVE checkpoint；② <strong>Fast-init</strong>：全新 DB 暫時用 <code>journal_mode=MEMORY</code> + <code>synchronous=OFF</code>（可棄置，crash 就重跑）；③ <strong>index_state</strong> 標記 <code>indexing/complete/partial/failed</code>——讓 <code>status</code> 能分辨「完整索引」vs「被 kill 的截斷索引」，不會靜默提供部分結果。sync 則有三件「比重新掃描多的事」：<strong>failed-ref 重試</strong>（#1240）、<strong>CG-33 rebind</strong>（定義增減讓未變動檔的邊失效的修復）、<strong>orphan 清掃</strong>（#1187）。</p>
+<div class="callout warn"><strong>大家以為分析正確但其實有誤</strong>：以為「init 會自動建圖」。實際<strong>init 預設不索引</strong>——是 CLI 的 <code>codegraph init</code> 內部傳了 <code>{ index: true }</code>；library 呼叫 <code>CodeGraph.init(root)</code> 預設只建目錄與 DB。另一個誤解：以為 sync 是 index 的迷你版（跑同一套邏輯、範圍小一點）。實際 sync 是<strong>不同的演算法</strong>——它針對「變動檔」設計，還做 rebind 與 orphan 清掃，這些全量 index 反而沒有。</div>
+
+<h2>🩺 診斷式疑難排解表</h2>
+<table>
+  <tr><th>症狀</th><th>可能原因</th><th>解決方案</th></tr>
+  <tr><td><code>Already initialized</code></td><td>重複 init</td><td>用 <code>codegraph open</code> 或先 uninit</td></tr>
+  <tr><td>索引顯示 partial 而非 complete</td><td>被 kill 的截斷索引</td><td>看 index_state；<code>codegraph index --force</code> 重跑</td></tr>
+  <tr><td>刪了 .codegraph 後查詢無視新索引</td><td>fd 指向 unlink 的 inode</td><td>reopenIfReplaced 會自癒；Windows 上無法 unlink，需重啟</td></tr>
+  <tr><td>watch 回呼 throw LockUnavailableError</td><td>另一 process 正在索引</td><td>這是設計行為——保留 pending files 重排</td></tr>
+  <tr><td>大型專案 index 卡在磁碟 I/O</td><td>WAL autocheckpoint 重寫熱頁</td><td>確認 valve + WAL 延遲啟用（#1231）</td></tr>
+</table>
+
+<h2>🧩 進階挑戰題</h2>
+<ol>
+  <li>reopenIfReplaced 為何是 POSIX-only？Windows 上「已開檔無法 unlink」的後果是什麼，替代方案為何？</li>
+  <li>拆解 sync 的「三件額外的事」：failed-ref 重試、rebind、orphan 清掃各自解決哪種 drift？請各給一個具體情境。</li>
+  <li>Fast-init 用 <code>journal_mode=MEMORY</code> + <code>synchronous=OFF</code>——為什麼對「全新 DB」安全？如果 crash 發生在窗口內，資料會如何被恢復？</li>
+</ol>
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
