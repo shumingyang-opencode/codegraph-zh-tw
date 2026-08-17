@@ -62,6 +62,58 @@
 </table>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼 tree-sitter 在語言邊界斷流、Swift↔ObjC 與 RN bridge 各自靠什麼規則跨界、以及 synthesizedBy channel 對「agent 判斷 hop 可信度」的價值。</div>
+
+<h2>🎓 教學解說</h2>
+<p>跨語言橋接是 CodeGraph 的「<strong>殺手級功能</strong>」——它能追蹤跨越語言邊界的呼叫路徑，這是純靜態分析工具做不到的。</p>
+<p>橋接的兩種策略：</p>
+<ul>
+  <li><strong>規則導向</strong>（Swift↔ObjC）：根據語法規則自動橋接名稱</li>
+  <li><strong>Convention 導向</strong>（RN bridge）：根據框架慣例推斷連結</li>
+</ul>
+
+<h3>Worked Example：追蹤 React Native 的 Native Module</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">RN 橋接實測</span></div>
+<pre><code># 步驟 1：搜尋 Native Module
+codegraph query NativeModules --kind import
+# Search Results for "NativeModules":
+#   import      NativeModules
+#     src/modules/DeviceInfo.ts:1
+
+# 步驟 2：查看 JS 側的呼叫
+codegraph callers DeviceInfo.getDeviceId
+# Callers of "DeviceInfo.getDeviceId" (3):
+#   method      getDeviceId
+#     src/modules/DeviceInfo.ts:15
+#   file        App.tsx
+#     src/App.tsx:45
+
+# 步驟 3：查看 Native 側的實作
+codegraph node RCT_EXPORT_METHOD
+# 查找 ObjC 側的 @ReactMethod 宣告
+
+# 步驟 4：查看跨語言事件通道
+codegraph query NativeEventEmitter --kind import
+# 找到 JS → Native 的事件監聽</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：從 JS 的 <code>NativeModules.X.fn(...)</code> 到 ObjC 的 <code>RCT_EXPORT_METHOD</code>，整個呼叫鏈一次可見。這在大型 RN 專案中特別有價值。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>跨語言連結未出現</td><td>命名不符合慣例</td><td>確認命名符合 <code>@objc</code> / <code>@ReactMethod</code> 慣例</td></tr>
+  <tr><td>heuristic 連結不準確</td><td>名稱衝突或非標準寫法</td><td>用 <code>codegraph node</code> 手動驗證</td></tr>
+  <tr><td>RN bridge 未解析</td><td>使用 legacy bridge 而非 TurboModules</td><td>確認 bridge 類型，檢查 <code>synthesizedBy</code> channel</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋為什麼 tree-sitter 在語言邊界斷流</li>
+  <li>☐ 能區分 Swift↔ObjC 與 RN bridge 的橋接方式</li>
+  <li>☐ 能用 <code>codegraph query</code> 找到 Native Module</li>
+  <li>☐ 能追蹤從 JS 到 Native 的完整呼叫路徑</li>
+  <li>☐ 能解釋 <code>synthesizedBy</code> channel 的價值</li>
+</ul>
 </div>
 
 <footer>

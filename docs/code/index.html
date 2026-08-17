@@ -86,6 +86,63 @@
   </a>
 </div>
 
+<div class="guide">
+
+<h2>🎓 教學解說</h2>
+<p>程式碼對照的設計目標是「<strong>源碼即文件</strong>」——每個函式都有一個收縮塊，包含：</p>
+<ul>
+  <li><strong>函式簽章</strong>：完整的型別定義</li>
+  <li><strong>中文用途</strong>：用白話文解釋這個函式做什麼</li>
+  <li><strong>關鍵邏輯</strong>：重要的實作細節</li>
+</ul>
+<p>閱讀建議：</p>
+<ol>
+  <li>先從 <a href="main.html">CodeGraph class</a> 開始，了解整體架構</li>
+  <li>再根據興趣深入特定模組（db、extraction、resolution…）</li>
+  <li>遇到不懂的函式，用 <code>codegraph explore</code> 查看呼叫關係</li>
+</ol>
+
+<h3>Worked Example：追蹤一個 Bug 的根因</h3>
+<p>假設你發現 <code>buildContext</code> 回傳的結果不完整：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">Bug 追蹤實測</span></div>
+<pre><code># 步驟 1：找出 buildContext 的實作
+codegraph node buildContext
+# 找到 src/context/index.ts 的 ContextBuilder.buildContext
+
+# 步驟 2：查看它呼叫什麼
+codegraph callees buildContext
+# 找到它呼叫了 getRelevantNodes、formatMarkdown 等
+
+# 步驟 3：追蹤 getRelevantNodes
+codegraph node getRelevantNodes
+# 找到它用了 FTS5 搜尋
+
+# 步驟 4：檢查 FTS5 搜尋邏輯
+codegraph explore "how does getRelevantNodes filter results"
+# 找到過濾邏輯可能漏掉某些節點</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：從「結果不完整」到「找到過濾邏輯」，整個追蹤過程只需要幾次查詢。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>找不到某個函式</td><td>名稱拼錯或未索引</td><td>用 <code>codegraph query</code> 搜尋相似名稱</td></tr>
+  <tr><td>呼叫關係不完整</td><td>dynamic dispatch 未解析</td><td>用 <code>codegraph explore</code> 取得完整關係</td></tr>
+  <tr><td>源碼與實際不符</td><td>索引過期</td><td>執行 <code>codegraph sync</code> 更新</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能從 CodeGraph class 開始閱讀源碼</li>
+  <li>☐ 能用 <code>codegraph node</code> 查看函式實作</li>
+  <li>☐ 能用 <code>codegraph callees</code> 追蹤呼叫鏈</li>
+  <li>☐ 能用 <code>codegraph explore</code> 回答架構問題</li>
+  <li>☐ 能追蹤一個 Bug 從症狀到根因</li>
+</ul>
+
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

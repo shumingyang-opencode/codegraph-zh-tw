@@ -72,6 +72,51 @@
 </ul>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：分層 pipeline 的四層、CodeGraph class 是唯一公開入口、新增一個 agent target 只需「一個新檔案 + registry 一列」、以及 Rust kernel 與可攜引擎的關係。</div>
+
+<h2>🎓 教學解說</h2>
+<p>CodeGraph 的架構核心是「<strong>單一入口、分層處理</strong>」。所有使用方式——CLI 指令、MCP 工具、Library 呼叫——最終都走到同一個 <code>CodeGraph</code> class。這意味著你學會一個入口，就等於學會全部。</p>
+<p>四層 pipeline 的設計讓每一層都可以獨立替換或擴展：</p>
+<ul>
+  <li><strong>Extraction 層</strong>：新增語言支援只需在 <code>src/extraction/languages/</code> 加一個 extractor 檔案</li>
+  <li><strong>Resolution 層</strong>：新增框架支援只需在 <code>src/resolution/frameworks/</code> 加一個 pattern matcher</li>
+  <li><strong>Graph 層</strong>：查詢邏輯集中在 <code>GraphTraverser</code>，方便新增 traversal 演算法</li>
+  <li><strong>MCP 層</strong>：工具定義集中在 <code>src/mcp/tools.ts</code>，新增工具只需加一個 function</li>
+</ul>
+
+<h3>Worked Example：追蹤一個 API 請求的完整路徑</h3>
+<p>假設你有一個 Express app，想找出「<code>/api/users</code> 這個端點的 handler 做了什麼？」</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">實作步驟</span></div>
+<pre><code># 步驟 1：初始化專案
+codegraph init
+
+# 步驟 2：搜尋 route 節點
+codegraph query /api/users --kind route
+
+# 步驟 3：找出 handler 的 callers
+codegraph callers usersHandler
+
+# 步驟 4：分析影響半徑
+codegraph impact usersHandler --depth 2</code></pre>
+</div>
+<p><strong>預期產出</strong>：你會看到 route 節點 → handler 函式 → 呼叫的 service 層 → 影響的 test 檔案，形成完整的請求處理鏈。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>錯誤訊息</th><th>原因</th><th>解法</th></tr>
+  <tr><td><code>Cannot find module</code></td><td>tree-sitter grammar 未載入</td><td>執行 <code>codegraph init</code> 重新初始化</td></tr>
+  <tr><td><code>Database is locked</code></td><td>多個 process 同時寫入</td><td>確認只有一個 MCP server 在跑，或設 <code>CODEGRAPH_NO_DAEMON=1</code></td></tr>
+  <tr><td><code>No such file: .codegraph/</code></td><td>專案未初始化</td><td>在專案根目錄執行 <code>codegraph init</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能說出四層 pipeline 的名稱與各自職責</li>
+  <li>☐ 能解釋為什麼 CodeGraph class 是唯一的公開入口</li>
+  <li>☐ 能畫出新增一個語言支援的步驟流程</li>
+  <li>☐ 能用 <code>codegraph query</code> 找到 route 節點</li>
+  <li>☐ 能用 <code>codegraph impact</code> 分析改動影響</li>
+</ul>
 </div>
 
 <footer>

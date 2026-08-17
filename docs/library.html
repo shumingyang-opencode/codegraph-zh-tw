@@ -78,6 +78,78 @@ cg.close();</code></pre>
 </table>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：嵌入的兩種語法、Node 22.5+ 的原因（node:sqlite）、以及 watch/unwatch 與 CLI 的 daemon 同步的關係。</div>
+
+<h2>🎓 教學解說</h2>
+<p>CodeGraph Library 的設計目標是「<strong>像使用資料庫一樣使用知識圖譜</strong>」——你只需要 <code>init</code>、<code>query</code>、<code>close</code>，所有複雜性都封裝在內部。</p>
+<p>嵌入的典型場景：</p>
+<ul>
+  <li><strong>Electron app</strong>：在 main process 中嵌入，提供 IDE 級的程式碼分析</li>
+  <li><strong>CLI 工具</strong>：在自訂工具中嵌入，提供智慧搜尋能力</li>
+  <li><strong>CI/CD pipeline</strong>：在 build 腳本中嵌入，自動分析改動影響</li>
+</ul>
+
+<h3>Worked Example：建立自訂程式碼分析工具</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">Library 嵌入實作</span></div>
+<pre><code># 步驟 1：建立專案
+mkdir my-analyzer && cd my-analyzer
+npm init -y
+npm i @colbymchenry/codegraph
+
+# 步驟 2：建立分析腳本
+cat > analyze.js << 'EOF'
+const CodeGraph = require('@colbymchenry/codegraph');
+
+async function main() {
+  // 初始化
+  const cg = await CodeGraph.init('/path/to/project', { index: true });
+  
+  // 搜尋所有 controller
+  const controllers = cg.searchNodes('Controller');
+  console.log(`Found ${controllers.length} controllers`);
+  
+  // 分析每個 controller 的 callers
+  for (const ctrl of controllers.slice(0, 5)) {
+    const callers = cg.getCallers(ctrl.node.id);
+    console.log(`${ctrl.node.name}: ${callers.length} callers`);
+  }
+  
+  // 為特定任務組出上下文
+  const context = await cg.buildContext(
+    'fix login bug',
+    { maxNodes: 20, includeCode: true, format: 'markdown' }
+  );
+  console.log(context.substring(0, 500));
+  
+  // 關閉
+  cg.close();
+}
+
+main().catch(console.error);
+EOF
+
+# 步驟 3：執行分析
+node analyze.js</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：Library API 與 CLI/MCP 工具完全對應——<code>searchNodes</code> 對應 <code>codegraph query</code>，<code>getCallers</code> 對應 <code>codegraph callers</code>，<code>buildContext</code> 對應 <code>codegraph explore</code>。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>錯誤訊息</th><th>原因</th><th>解法</th></tr>
+  <tr><td><code>Cannot find module '@colbymchenry/codegraph'</code></td><td>未安裝或路徑錯誤</td><td>執行 <code>npm i @colbymchenry/codegraph</code></td></tr>
+  <tr><td><code>node:sqlite is not supported</code></td><td>Node 版本太舊</td><td>更新到 Node 22.5+</td></tr>
+  <tr><td><code>Database is locked</code></td><td>多個 process 同時寫入</td><td>確認只有一個 CodeGraph 實例在跑</td></tr>
+  <tr><td>回傳結果不完整</td><td>索引過期或未建立</td><td>執行 <code>cg.indexAll()</code> 或 <code>cg.sync()</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能用 <code>import</code> 和 <code>require</code> 兩種方式嵌入 CodeGraph</li>
+  <li>☐ 能解釋 Node 22.5+ 的必要性</li>
+  <li>☐ 能用 <code>searchNodes</code> 搜尋符號</li>
+  <li>☐ 能用 <code>getCallers</code> 分析呼叫關係</li>
+  <li>☐ 能用 <code>buildContext</code> 組出 AI 要的上下文</li>
+</ul>
 </div>
 
 <footer>

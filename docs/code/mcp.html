@@ -74,6 +74,62 @@
 </details>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼只有 explore 被列（其它工具已內嵌）、server-instructions 為什麼要與工具指引同步、daemon/socket 的 fallback 邏輯、以及 staleness banner 的資料來源。</div>
+
+<h2>🎓 教學解說</h2>
+<p>MCP server 是 CodeGraph 與 agent 溝通的「<strong>橋樑</strong>」——它把圖譜的能力暴露給 AI agent，讓 agent 可以像人類一樣詢問程式碼結構問題。</p>
+<p>兩個關鍵設計：</p>
+<ul>
+  <li><strong>單一工具</strong>：只暴露 <code>codegraph_explore</code>，減少 agent 的認知負擔</li>
+  <li><strong>自動傳遞指引</strong>：使用說明直接塞進 MCP initialize response，agent 不用看文件</li>
+</ul>
+
+<h3>Worked Example：MCP Server 的運作流程</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">MCP 實測</span></div>
+<pre><code># 步驟 1：啟動 MCP server
+codegraph serve --mcp
+
+# 步驟 2：查看 initialize response
+# Agent 收到：
+# {
+#   "tools": [
+#     {
+#       "name": "codegraph_explore",
+#       "description": "Ask natural-language questions about code...",
+#       "inputSchema": { "type": "object", "properties": { "query": {...} } }
+#     }
+#   ],
+#   "instructions": "CodeGraph is a pre-built knowledge graph..."
+# }
+
+# 步驟 3：Agent 呼叫工具
+# Agent: "How does buildContext work?"
+# MCP: { "query": "how does buildContext work" }
+
+# 步驟 4：Server 組裝回應
+# 1. 用 GraphQueryManager 找相關符號
+# 2. 用 ContextBuilder 組出原始碼 + 關係
+# 3. 加上 staleness banner（如有 pending 檔）
+# 4. 回傳給 Agent</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：整個流程是自動的——agent 問問題，server 回答，中間不需要人工介入。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>MCP server 連不上</td><td>專案未初始化或未索引</td><td>執行 <code>codegraph init</code> 確認 <code>.codegraph/</code> 存在</td></tr>
+  <tr><td>工具未列出</td><td>無索引或 <code>CODEGRAPH_MCP_TOOLS</code> 設定錯誤</td><td>執行 <code>codegraph status</code> 檢查索引</td></tr>
+  <tr><td>回應包含 staleness 警告</td><td>檔案剛修改，auto-sync 尚未完成</td><td>等待 2 秒或手動 <code>codegraph sync</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋為什麼只暴露一個工具</li>
+  <li>☐ 能說出 server-instructions 的用途</li>
+  <li>☐ 能解釋 daemon/socket 的 fallback 邏輯</li>
+  <li>☐ 能解釋 staleness banner 的資料來源</li>
+  <li>☐ 能在 agent session 中用 <code>codegraph_explore</code> 回答問題</li>
+</ul>
 </div>
 
 <footer>

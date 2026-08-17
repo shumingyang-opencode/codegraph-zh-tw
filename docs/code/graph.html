@@ -102,6 +102,59 @@
 </div>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：traverser 與 query manager 的分工、BFS vs DFS 的適用情境、getImpactRadius 如何變成 blast-radius 摘要、findPath 對 explore「呼叫路徑」的意義。</div>
+
+<h2>🎓 教學解說</h2>
+<p>圖層是 CodeGraph 的「<strong>查詢引擎</strong>」——它能把 SQLite 裡的 nodes/edges 變成「可以問的圖」。</p>
+<p>兩種元件的分工：</p>
+<ul>
+  <li><strong>GraphTraverser</strong>：底層遍歷（BFS/DFS），處理「誰呼叫誰」「影響誰」</li>
+  <li><strong>GraphQueryManager</strong>：高階查詢，組合遍歷 + FTS + 排序，回答「這個任務需要哪些符號」</li>
+</ul>
+
+<h3>Worked Example：分析改動影響</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">影響分析實測</span></div>
+<pre><code># 步驟 1：找出改動的影響半徑
+codegraph impact GraphTraverser --depth 1
+# Impact of changing "GraphTraverser" — 39 affected symbols
+
+# 步驟 2：查看具體的受影響符號
+codegraph impact GraphTraverser --depth 1 --json | jq '.affected[].name'
+# "traverseBFS"
+# "traverseDFS"
+# "getCallers"
+# ...
+
+# 步驟 3：找出最短路徑
+codegraph explore "find path from init to buildContext"
+# 找到：
+#   init → indexAll → sync → buildContext
+#   或
+#   init → open → buildContext
+
+# 步驟 4：查看型別階層
+codegraph node ExtractionOrchestrator --show-hierarchy
+# 找到：
+#   ExtractionOrchestrator extends BaseExtractor</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：從「改一個符號」到「知道會影響 39 個符號」，整個分析只需要一次查詢。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>影響範圍過大</td><td>depth 設太高</td><td>降低 <code>--depth</code> 參數</td></tr>
+  <tr><td>找不到路徑</td><td>兩符號無關聯</td><td>用 <code>codegraph callers</code> 檢查是否有連接</td></tr>
+  <tr><td>結果不完整</td><td>索引過期</td><td>執行 <code>codegraph sync</code> 更新</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能區分 BFS 與 DFS 的適用情境</li>
+  <li>☐ 能用 <code>codegraph impact</code> 分析改動影響</li>
+  <li>☐ 能用 <code>codegraph explore</code> 找到兩符號間的路徑</li>
+  <li>☐ 能解釋 getImpactRadius 如何變成 blast-radius 摘要</li>
+  <li>☐ 能用 <code>--json</code> 取得結構化的影響分析</li>
+</ul>
 </div>
 
 <footer>

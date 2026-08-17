@@ -104,6 +104,55 @@ type_alias      540</code></pre>
 <p class="hint">codegraph 自己的 repo 有 16 個 route 節點——框架偵測在自己身上也在運作。</p>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：三種解析策略、chained-call 為何要第二輪、框架 detect 為何要在 populate 後重跑、rebind（#CG-33）修的是哪種 drift、以及 route 節點在 status 上長什麼樣。</div>
+
+<h2>🎓 教學解說</h2>
+<p>解析層是 CodeGraph 的「<strong>智慧</strong>」核心——它能把「引用」變成「連結」，讓圖譜真正反映程式碼的結構。</p>
+<p>三種解析策略的分工：</p>
+<ul>
+  <li><strong>import-resolver</strong>：處理明確的 import/require 語句</li>
+  <li><strong>name-matcher</strong>：處理隱含的名稱引用（同名符號）</li>
+  <li><strong>frameworks</strong>：處理框架特定的慣例（路由、控制器）</li>
+</ul>
+
+<h3>Worked Example：追蹤一個複雜的 import 鏈</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">import 解析實測</span></div>
+<pre><code># 步驟 1：搜尋 import 節點
+codegraph query "import from './services'" --kind import
+# 找到所有 import 語句
+
+# 步驟 2：查看 import 的來源
+codegraph node import:UserService
+# 找到 import 定義
+
+# 步驟 3：追蹤 import → 來源檔
+codegraph explore "UserService import chain"
+# 找到：
+#   import UserService from './services/userService'
+#   → src/services/userService.ts 的 UserService class
+
+# 步驟 4：查看 tsconfig path alias
+codegraph query "@services/" --kind import
+# 找到 path alias 對映</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：從 import 語句到實際的檔案路徑，resolver 自動處理了 path alias、相對路徑、巢狀結構等複雜情況。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>import 未解析</td><td>路徑拼錯或檔案不存在</td><td>確認檔案路徑正確，檢查 <code>tsconfig.json</code></td></tr>
+  <tr><td>path alias 未生效</td><td>未設定 <code>paths</code> 或格式錯誤</td><td>在 <code>tsconfig.json</code> 設定 <code>paths</code></td></tr>
+  <tr><td>框架路由未偵測</td><td>路由寫法不符合慣例</td><td>確認路由寫法符合框架慣例</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋三種解析策略的分工</li>
+  <li>☐ 能用 <code>codegraph query --kind import</code> 找到 import 節點</li>
+  <li>☐ 能追蹤 import → 來源檔的完整鏈</li>
+  <li>☐ 能解釋 tsconfig path alias 的處理方式</li>
+  <li>☐ 能解釋 rebind 修復的是哪種 drift</li>
+</ul>
 </div>
 
 <footer>

@@ -64,6 +64,59 @@
 <p>codegraph 自己的 repo 就有 16 個 route 節點（<code>codegraph status</code> 的 Nodes by Kind 顯示 <code>route 16</code>）——它在自己身上也偵測到了框架路由。</p>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：route 節點如何產生（references 邊）、兩個你熟悉框架的認得寫法、以及為什麼 convention-heavy 框架（Spring/ASP.NET/Django）的覆蓋率較低是「誠實的靜態分析天花板」。</div>
+
+<h2>🎓 教學解說</h2>
+<p>框架感知路由是 CodeGraph 的「<strong>超能力</strong>」——它能自動連結「URL 端點」與「處理函式」，這是純靜態分析做不到的。</p>
+<p>支援的框架分為兩類：</p>
+<ul>
+  <li><strong>顯式路由</strong>（Express、FastAPI、Flask）：路由定義在程式碼中，容易解析</li>
+  <li><strong>慣例路由</strong>（Django、Rails、Spring）：路由由框架慣例決定，需要更多推斷</li>
+</ul>
+
+<h3>Worked Example：追蹤 API 請求的完整路徑</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">路由解析實測</span></div>
+<pre><code># 步驟 1：搜尋 route 節點
+codegraph query /api/users --kind route
+# Search Results for "/api/users":
+#   route       /api/users
+#     src/routes/users.ts:15
+
+# 步驟 2：查看 handler 的 callers
+codegraph callers usersController.list
+# Callers of "usersController.list" (2):
+#   route       /api/users
+#     src/routes/users.ts:15
+#   file        users.test.ts
+#     __tests__/users.test.ts:1
+
+# 步驟 3：分析影響半徑
+codegraph impact usersController.list --depth 2
+# Impact of changing "usersController.list" — 8 affected symbols:
+#   src/routes/users.ts
+#     route       /api/users:15
+#   src/services/userService.ts
+#     method      UserService.findAll:45
+#   ...</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：從 URL 到 handler 到 service 層，整個請求處理鏈一次可見。這在大型專案中特別有價值。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>route 節點未出現</td><td>框架未被支援或路由定義方式特殊</td><td>確認框架在支援清單中，檢查路由寫法是否符合慣例</td></tr>
+  <tr><td>route 連結到錯誤的 handler</td><td>名稱衝突或慣例推斷錯誤</td><td>用 <code>codegraph node</code> 手動驗證連結</td></tr>
+  <tr><td>覆蓋率低</td><td>框架使用大量 reflection/DI</td><td>這是靜態分析的限制，考慮用 <code>include</code> 補充</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋 route 節點如何產生</li>
+  <li>☐ 能說出至少三個支援框架的路由寫法</li>
+  <li>☐ 能用 <code>codegraph query --kind route</code> 找到所有路由</li>
+  <li>☐ 能從 URL 追蹤到 handler 再到 service 層</li>
+  <li>☐ 能解釋為什麼 convention-heavy 框架覆蓋率較低</li>
+</ul>
 </div>
 
 <footer>

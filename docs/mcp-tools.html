@@ -93,6 +93,64 @@ calls:
 <p class="hint">完整輸出見 <a href="../worked/codegraph-source/dogfood.md">dogfood.md</a>。</p>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：為什麼只暴露 codegraph_explore、7 個隱藏工具各自做什麼、如何用 CODEGRAPH_MCP_TOOLS 重新啟用、以及「無索引時 server 不列工具」的設計意義。</div>
+
+<h2>🎓 教學解說</h2>
+<p>MCP（Model Context Protocol）是 AI agent 與外部工具溝通的標準協議。CodeGraph 作為 MCP server，讓 agent 可以「像人類一樣」詢問程式碼結構問題，而不是靠 grep 重建結構。</p>
+<p>「只暴露一個工具」的設計哲學：</p>
+<ul>
+  <li><strong>減少 agent 的認知負擔</strong>：agent 不需要決定「用哪個工具」，直接問問題就好</li>
+  <li><strong>提升回答品質</strong>：一個瞄得準的工具比一整排窄工具更能引導 agent 直接答對</li>
+  <li><strong>省上下文</strong>：每次 session 都省下工具選擇的 token 消耗</li>
+</ul>
+
+<h3>Worked Example：用 MCP 工具回答架構問題</h3>
+<p>假設你在 code review，想知道「修改 <code>buildContext</code> 會影響哪些地方？」</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">MCP 工具實測</span></div>
+<pre><code># 在 agent session 中直接問
+你：「buildContext 這個函式被誰呼叫？改動它會影響什麼？」
+
+agent 呼叫 codegraph_explore：
+{
+  "query": "buildContext callers and impact"
+}
+
+# 回傳（節錄）：
+**Exploration: buildContext callers and impact**
+Found 35 symbols across 2 files.
+
+**Callers of "buildContext" (3):**
+- method      buildContext
+  src/index.ts:1842
+- file        context-ranking.test.ts
+  __tests__/context-ranking.test.ts:1
+- file        context.test.ts
+  __tests__/context.test.ts:1
+
+**Impact radius (depth 2):**
+- 12 affected symbols
+- 3 test files
+- 2 downstream services</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：一次呼叫就拿到「誰呼叫它」+「影響半徑」+「相關測試」，不需要多次 grep + Read。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>MCP server 連不上</td><td>專案未初始化或未索引</td><td>執行 <code>codegraph init</code> 確認 <code>.codegraph/</code> 存在</td></tr>
+  <tr><td>工具未列出</td><td>無索引或 <code>CODEGRAPH_MCP_TOOLS</code> 設定錯誤</td><td>執行 <code>codegraph status</code> 檢查索引，確認環境變數格式</td></tr>
+  <tr><td>回傳結果不完整</td><td>索引過期</td><td>執行 <code>codegraph sync</code> 更新索引</td></tr>
+  <tr><td>回應包含 staleness 警告</td><td>檔案剛修改，auto-sync 尚未完成</td><td>等待 2 秒或手動 <code>codegraph sync</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋為什麼只暴露一個工具是好的設計</li>
+  <li>☐ 能說出 7 個隱藏工具各自的用途</li>
+  <li>☐ 能用 <code>CODEGRAPH_MCP_TOOLS</code> 重新啟用隱藏工具</li>
+  <li>☐ 能在 agent session 中用 <code>codegraph_explore</code> 回答架構問題</li>
+  <li>☐ 能解釋「無索引時 server 不列工具」的意義</li>
+</ul>
 </div>
 
 <footer>

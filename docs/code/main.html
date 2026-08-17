@@ -133,6 +133,57 @@
 </details>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：constructor 為什麼是 private（全走 static factory）、init 與 open 的預設行為差異、indexAll 的 WAL 延遲與 fast-init 兩個加速、sync 比「重新掃描」多了哪三件事、以及 watch 回呼如何處理 lock 失敗。</div>
+
+<h2>🎓 教學解說</h2>
+<p>CodeGraph class 的設計哲學是「<strong>單一職責、明確介面</strong>」：</p>
+<ul>
+  <li><strong>Private constructor</strong>：確保只能透過 static factory 建立，避免錯誤的初始化順序</li>
+  <li><strong>明確的預設行為</strong>：init 不自動索引、open 不自動 sync，讓使用者有完全控制權</li>
+  <li><strong>並發安全</strong>：mutex + file lock 確保多個 process 不會同時修改索引</li>
+</ul>
+
+<h3>Worked Example：比較 init 與 open 的行為</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">init vs open 實測</span></div>
+<pre><code># 場景 1：新專案用 init
+mkdir new-project && cd new-project
+codegraph init
+# ◆ Initialized CodeGraph
+# （不自動索引，需手動 codegraph index）
+
+# 場景 2：既有專案用 open（透過 library）
+const cg = await CodeGraph.open('/path/to/existing');
+// 不自動 sync，需手動 cg.sync()
+
+# 場景 3：init + 自動索引
+codegraph init --index
+# ◆ Initialized CodeGraph
+# ◆ Indexed 570 files
+# ● 12,733 nodes, 44,903 edges in 1.7s
+
+# 場景 4：open + 自動 sync
+const cg = await CodeGraph.open('/path/to/existing', { sync: true });
+// 自動同步變動</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：init 和 open 的預設行為不同，這讓你可以根據場景選擇最適合的方式。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>錯誤訊息</th><th>原因</th><th>解法</th></tr>
+  <tr><td><code>Already initialized</code></td><td>重複執行 init</td><td>用 <code>codegraph open</code> 開啟既有專案</td></tr>
+  <tr><td><code>Not initialized</code></td><td>用 open 開啟未初始化的專案</td><td>先執行 <code>codegraph init</code></td></tr>
+  <tr><td><code>Lock unavailable</code></td><td>另一 process 正在索引</td><td>等待或執行 <code>codegraph unlock</code></td></tr>
+  <tr><td><code>Database is locked</code></td><td>並發寫入衝突</td><td>確認只有一個 CodeGraph 實例在跑</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋為什麼 constructor 是 private</li>
+  <li>☐ 能區分 init 與 open 的預設行為</li>
+  <li>☐ 能用 <code>codegraph init --index</code> 一步完成初始化與索引</li>
+  <li>☐ 能解釋 WAL 延遲與 fast-init 的加速原理</li>
+  <li>☐ 能解釋 sync 比「重新掃描」多了哪三件事</li>
+</ul>
 </div>
 
 <footer>

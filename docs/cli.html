@@ -144,6 +144,63 @@ fi</code></pre></div>
 </div>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：init/uninit、index/sync、status 的差別；affected 的用途與 stdin/CI 用法；每個查詢類指令（query/callers/callees/impact）都有 --json。</div>
+
+<h2>🎓 教學解說</h2>
+<p>CodeGraph CLI 的設計哲學是「<strong>一個 binary，多種用途</strong>」。同一個 <code>codegraph</code> 執行檔同時是：</p>
+<ul>
+  <li><strong>安裝器</strong>：設定你的 AI agent（Claude Code、Cursor、Codex…）</li>
+  <li><strong>索引器</strong>：建構知識圖譜</li>
+  <li><strong>查詢工具</strong>：搜尋符號、分析影響</li>
+  <li><strong>MCP server</strong>：提供 agent 即時查詢能力</li>
+</ul>
+<p>指令的分類邏輯：</p>
+<table>
+  <tr><th>類型</th><th>指令</th><th>用途</th></tr>
+  <tr><td>生命週期</td><td><code>init</code> / <code>uninit</code></td><td>初始化或移除專案的 CodeGraph 支援</td></tr>
+  <tr><td>索引管理</td><td><code>index</code> / <code>sync</code> / <code>status</code></td><td>全量建構、增量更新、查看統計</td></tr>
+  <tr><td>查詢分析</td><td><code>query</code> / <code>explore</code> / <code>node</code> / <code>callers</code> / <code>callees</code> / <code>impact</code></td><td>搜尋、探索、分析關係</td></tr>
+  <tr><td>CI/CD 整合</td><td><code>affected</code></td><td>找出受改動影響的測試檔</td></tr>
+</table>
+
+<h3>Worked Example：建立 CI/CD Pipeline</h3>
+<p>假設你想在 CI 中只跑受改動影響的測試：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">CI 整合實作</span></div>
+<pre><code># 步驟 1：建立 hook 腳本
+cat > .git/hooks/pre-push << 'EOF'
+#!/usr/bin/env bash
+AFFECTED=$(git diff --name-only HEAD | codegraph affected --stdin --quiet)
+if [ -n "$AFFECTED" ]; then
+  echo "Running affected tests: $AFFECTED"
+  npx vitest run $AFFECTED
+fi
+EOF
+chmod +x .git/hooks/pre-push
+
+# 步驟 2：測試 hook
+git add .
+git commit -m "test: add user service"
+git push  # 自動只跑 affected tests</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：<code>--stdin</code> 讓你可以從任何來源（git diff、PR list、file watcher）輸入檔名清單，非常靈活。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>錯誤訊息</th><th>原因</th><th>解法</th></tr>
+  <tr><td><code>command not found: codegraph</code></td><td>未全域安裝</td><td>執行 <code>npm i -g @colbymchenry/codegraph</code></td></tr>
+  <tr><td><code>No such file: .codegraph/</code></td><td>專案未初始化</td><td>執行 <code>codegraph init</code></td></tr>
+  <tr><td><code>Lock unavailable</code></td><td>另一 process 正在索引</td><td>等待或執行 <code>codegraph unlock</code></td></tr>
+  <tr><td><code>query returned 0 results</code></td><td>名稱拼錯或未索引</td><td>用 <code>codegraph query --limit 20</code> 搜尋相似名稱</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能區分 <code>init</code>、<code>index</code>、<code>sync</code> 的用途</li>
+  <li>☐ 能用 <code>codegraph affected</code> 找出受影響的測試檔</li>
+  <li>☐ 能用 <code>--stdin</code> 從 git diff 輸入檔名</li>
+  <li>☐ 能用 <code>--json</code> 取得結構化輸出</li>
+  <li>☐ 能建立一個簡單的 pre-push hook</li>
+</ul>
 </div>
 
 <footer>

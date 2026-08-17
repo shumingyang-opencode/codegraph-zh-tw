@@ -76,6 +76,65 @@
 </table>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：三個開箱即跳過的規則、exclude vs include 的語意（含為何不能靠 .gitignore 丟已 commit 目錄）、extensions 對映的合併/覆蓋規則、以及改對映後要 re-index。</div>
+
+<h2>🎓 教學解說</h2>
+<p>CodeGraph 的設定哲學是「<strong>Convention over Configuration</strong>」——預設值已經夠好用，只有特殊需求才需要設定檔。</p>
+<p>三個「開箱即跳過」的規則背後的考量：</p>
+<ul>
+  <li><strong>依賴目錄</strong>：你的圖譜應該反映你的程式碼，不是第三方套件</li>
+  <li><strong>gitignore</strong>：尊重現有的版本控制慣例，避免重複設定</li>
+  <li><strong>大檔案</strong>：避免 generated bundle 污染圖譜（通常沒有有用的符號）</li>
+</ul>
+
+<h3>Worked Example：自訂專案設定</h3>
+<p>假設你有一個 monorepo，想排除 vendor 但保留 tools 目錄：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">設定檔實作</span></div>
+<pre><code># 步驟 1：建立 codegraph.json
+cat > codegraph.json << 'EOF'
+{
+  "exclude": [
+    "vendor/",
+    "**/generated/**",
+    "**/*.min.js"
+  ],
+  "include": [
+    "tools/",
+    "scripts/"
+  ],
+  "extensions": {
+    ".dota_lua": "lua",
+    ".tpl": "php",
+    ".hbs": "javascript"
+  }
+}
+EOF
+
+# 步驟 2：重新索引
+codegraph index --force
+
+# 步驟 3：驗證
+codegraph files --max-depth 2 | head -20</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：<code>include</code> 可以「拉回」被 gitignore 的目錄，但 <code>exclude</code> 永遠優先。這讓你可以精確控制索引範圍。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>某些檔案未被索引</td><td>被 exclude 或 gitignore 排除</td><td>用 <code>codegraph files</code> 檢查，必要時用 <code>include</code></td></tr>
+  <tr><td>非標準副檔名未解析</td><td>未設定 extensions 對映</td><td>在 <code>codegraph.json</code> 的 <code>extensions</code> 加入對映</td></tr>
+  <tr><td>改了設定但沒效</td><td>需要重新索引</td><td>執行 <code>codegraph index --force</code></td></tr>
+  <tr><td>vendor 目錄仍被索引</td><td>用了 <code>include</code> 但未在 <code>exclude</code> 排除</td><td>確認 <code>exclude</code> 優先於 <code>include</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋三個「開箱即跳過」規則的設計理由</li>
+  <li>☐ 能區分 <code>exclude</code> 與 <code>include</code> 的語意</li>
+  <li>☐ 能建立 <code>codegraph.json</code> 並自訂排除/納入規則</li>
+  <li>☐ 能用 <code>extensions</code> 對映非標準副檔名</li>
+  <li>☐ 能解釋為什麼改設定後要 <code>index --force</code></li>
+</ul>
 </div>
 
 <footer>

@@ -66,6 +66,65 @@ codegraph status        # 索引統計
 codegraph explore "..." # 結構性問題一次回答</code></pre>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：這個案例為什麼是「用知識圖譜工具分析知識圖譜工具」的 meta 示範、graphify 與 codegraph 兩種產出各自是什麼、以及去哪重現（案例頁步驟）。</div>
+
+<h2>🎓 教學解說</h2>
+<p>實作案例的價值是「<strong>真實產出</strong>」——不是示意圖或假設，而是實際執行工具後的真實結果。這讓你可以：</p>
+<ul>
+  <li>驗證工具的實際效能</li>
+  <li>了解工具的輸出格式</li>
+  <li>學習如何解讀結果</li>
+</ul>
+
+<h3>Worked Example：重現 dogfooding 測試</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">完整重現步驟</span></div>
+<pre><code># 步驟 1：複製 codegraph 源碼
+git clone --depth 1 https://github.com/colbymchenry/codegraph.git
+cd codegraph
+
+# 步驟 2：安裝 CodeGraph
+npm i -g @colbymchenry/codegraph@1.5.0
+
+# 步驟 3：初始化索引
+codegraph init
+# ◆ Indexed 570 files
+# ● 12,733 nodes, 44,903 edges in 1.7s
+
+# 步驟 4：查看統計
+codegraph status
+# Backend:   node:sqlite — built-in (full WAL)
+# Nodes by Kind:
+#   function        2,706
+#   import          2,304
+#   method          1,850
+
+# 步驟 5：執行探索
+codegraph explore "how does codegraph_explore build its answer"
+# Found 35 symbols across 2 files.
+# ...（完整輸出見案例頁）
+
+# 步驟 6：分析影響半徑
+codegraph impact GraphTraverser --depth 1
+# Impact of changing "GraphTraverser" — 39 affected symbols</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：整個過程只需要幾分鐘，就能得到關於 codegraph 架構的深入洞察。這就是「用知識圖譜工具分析知識圖譜工具」的 meta 示範。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>index 失敗</td><td>缺少依賴或語法錯誤</td><td>執行 <code>npm install</code> 後重試</td></tr>
+  <tr><td>查詢結果為空</td><td>名稱拼錯或未索引</td><td>用 <code>codegraph query</code> 搜尋相似名稱</td></tr>
+  <tr><td>與官方數字不符</td><td>版本不同或環境差異</td><td>確認使用相同版本，檢查 <code>codegraph status</code></td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋「meta 示範」的意義</li>
+  <li>☐ 能區分 graphify 與 codegraph 的產出</li>
+  <li>☐ 能重現 dogfooding 測試</li>
+  <li>☐ 能解讀 <code>codegraph status</code> 的輸出</li>
+  <li>☐ 能用 <code>codegraph explore</code> 回答架構問題</li>
+</ul>
 </div>
 
 <footer>

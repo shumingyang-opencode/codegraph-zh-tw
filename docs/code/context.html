@@ -66,6 +66,60 @@
 </details>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：buildContext 的三段流程、為什麼輸出是「verbatim 重讀磁碟」而非摘要、ranking 的兩個刻意修正、以及 explore dedup 背後的 token 取捨。</div>
+
+<h2>🎓 教學解說</h2>
+<p>上下文層是 CodeGraph 的「<strong>翻譯器</strong>」——它把圖譜的結構化資料轉換成 agent 直接能用的自然語言格式。</p>
+<p>設計目標：</p>
+<ul>
+  <li><strong>Surgical context</strong>：只回傳相關的程式碼，不是整整個檔案</li>
+  <li><strong>Verbatim source</strong>：從磁碟重讀，確保與實際檔案一致</li>
+  <li><strong>Smart ranking</strong>：自動排序，把最相關的符號排在前面</li>
+</ul>
+
+<h3>Worked Example：為特定任務組出上下文</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">上下文組裝實測</span></div>
+<pre><code># 步驟 1：用自然語言描述任務
+codegraph explore "fix the login bug in UserService"
+
+# 步驟 2：查看組出的上下文
+# 輸出包含：
+# 1. 相關符號（按相關性排序）
+#    - UserService.login (src/services/userService.ts:45)
+#    - UserService.validate (src/services/userService.ts:78)
+#    - AuthController.handleLogin (src/controllers/auth.ts:23)
+
+# 2. 原始碼（verbatim）
+# > src/services/userService.ts
+# 45: async login(email: string, password: string) {
+# 46:   const user = await this.findByEmail(email);
+# 47:   if (!user) throw new NotFoundError('User not found');
+# ...
+
+# 3. 呼叫路徑
+# login → validate → findByEmail → db.query
+
+# 4. Blast radius
+# 改動 login 會影響：AuthController、SessionManager、TestLogin</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：一次呼叫就拿到「相關符號」+「原始碼」+「呼叫路徑」+「影響範圍」，agent 可以直接開始修 bug。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>回傳結果不相關</td><td>任務描述不清楚</td><td>用更具體的關鍵字（如函式名、檔案路徑）</td></tr>
+  <tr><td>原始碼過時</td><td>檔案剛修改，auto-sync 尚未完成</td><td>等待 2 秒或手動 <code>codegraph sync</code></td></tr>
+  <tr><td>結果太多</td><td>maxNodes 設太高</td><td>降低 <code>maxNodes</code> 參數</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋 buildContext 的三段流程</li>
+  <li>☐ 能用 <code>codegraph explore</code> 為特定任務組出上下文</li>
+  <li>☐ 能解釋為什麼輸出是「verbatim 重讀磁碟」</li>
+  <li>☐ 能解釋 ranking 的兩個刻意修正</li>
+  <li>☐ 能解釋 explore dedup 的 token 取捨</li>
+</ul>
 </div>
 
 <footer>

@@ -70,6 +70,56 @@ Resolving refs...
 <p class="hint">上級 repo 對 <code>sync</code> 的實測目標：中型 repo 單檔編輯 ~0.3s，27,000 檔 Swift compiler repo ~0.4s；「永遠不需要手動 re-run」的承諾來自於只同步變動部分。</p>
 
 <div class="callout"><strong>看完這頁你應該能說出</strong>：三層機制各自防住什麼、debounce 預設值與可調環境變數、staleness banner 為什麼對 agent 誠實很重要、以及手動 sync 的兩個適用時機。</div>
+
+<h2>🎓 教學解說</h2>
+<p>自動同步的設計目標是「<strong>零維護</strong>」——你只管寫程式，圖譜會自動保持最新。三層機制分別處理不同場景：</p>
+<ul>
+  <li><strong>第一層（Watcher）</strong>：處理「正在編輯」的場景——檔案儲存後自動更新</li>
+  <li><strong>第二層（Staleness banner）</strong>：處理「剛改完但還沒 sync」的場景——誠實告知 agent</li>
+  <li><strong>第三層（Catch-up）</strong>：處理「離線編輯」的場景——git pull、其他 editor 編輯</li>
+</ul>
+
+<h3>Worked Example：觀察自動同步行為</h3>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">同步實測</span></div>
+<pre><code># 步驟 1：啟動 MCP server（背景）
+codegraph serve --mcp &
+
+# 步驟 2：查看初始狀態
+codegraph status
+# Nodes: 12,733 | Edges: 44,903 | Last sync: 0s ago
+
+# 步驟 3：修改一個檔案
+echo "export function newHelper() {}" >> src/utils.ts
+
+# 步驟 4：立即查看（debounce 期間）
+codegraph status
+# Pending sync: src/utils.ts (modified 0.5s ago)
+
+# 步驟 5：等待 debounce 後再查
+sleep 3
+codegraph status
+# Nodes: 12,734 | Edges: 44,910 | Last sync: 1s ago</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：修改後的 2 秒內，<code>status</code> 會顯示 pending；2 秒後自動同步完成。這就是 debounce 的作用——避免頻繁的檔案操作導致不斷重建索引。</p>
+
+<h3>常見錯誤與診斷</h3>
+<table>
+  <tr><th>症狀</th><th>原因</th><th>解法</th></tr>
+  <tr><td>新檔案未被索引</td><td>debounce 期間或 watcher 未啟動</td><td>等待 2 秒或手動 <code>codegraph sync</code></td></tr>
+  <tr><td>staleness 警告一直出現</td><td>檔案持續變動中</td><td>停止編輯，等待 sync 完成</td></tr>
+  <tr><td>auto-sync 完全不動</td><td>watcher 被停用或 sandbox 環境</td><td>設 <code>CODEGRAPH_NO_DAEMON=0</code> 或手動 sync</td></tr>
+  <tr><td>同步後缺少某些符號</td><td>新檔案尚未被 resolver 處理</td><td>執行 <code>codegraph sync --force</code> 重跑解析</td></tr>
+</table>
+
+<h3>練習：驗收清單</h3>
+<ul>
+  <li>☐ 能解釋三層機制各自處理什麼場景</li>
+  <li>☐ 能說出 debounce 預設值與可調範圍</li>
+  <li>☐ 能觀察 <code>codegraph status</code> 的 pending 狀態</li>
+  <li>☐ 能解釋 staleness banner 對 agent 的重要性</li>
+  <li>☐ 能區分「自動同步」與「手動 sync」的適用時機</li>
+</ul>
 </div>
 
 <footer>
