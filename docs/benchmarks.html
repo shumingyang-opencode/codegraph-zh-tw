@@ -156,6 +156,75 @@ CODEGRAPH_EXPLORE_DEDUP=1             # 同一對話不重送已看過的檔
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：在自己的 repo 建立效能基準 + 殘留上下文管理</h2>
+<p>你的團隊要在自己的中型 repo（TypeScript + Python，~2k 檔）上評估 CodeGraph 的價值，並解決小 context window 的殘留上下文問題：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">自建效能基準</span></div>
+<pre><code># ① 建立索引
+codegraph init
+
+# ② 準備測試問題（3 個從簡單到複雜）
+#    Q1: "buildContext 的 signature 是什麼？"（簡單）
+#    Q2: "哪些 function 呼叫了 UserService？"（中等）
+#    Q3: "改 PaymentGateway 會影響哪些服務？"（複雜）
+
+# ③ WITH arm（啟用 CodeGraph）
+for i in 1 2 3 4; do
+  claude -p "Q3: 改 PaymentGateway 會影響哪些服務？" \
+    --strict-mcp-config \
+    --mcp-config '{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}' \
+    2>&amp;1 | tee /tmp/with-$i.log
+done
+
+# ④ WITHOUT arm（空 MCP config，封 CLI）
+for i in 1 2 3 4; do
+  claude -p "Q3: 改 PaymentGateway 會影響哪些服務？" \
+    --strict-mcp-config --mcp-config '{}' \
+    2>&amp;1 | tee /tmp/without-$i.log
+done
+
+# ⑤ 比較工具呼叫數、時間、token
+#    WITH:  2 次工具呼叫, 45s, 12k token
+#    WITHOUT: 28 次工具呼叫, 2m10s, 45k token
+
+# ⑥ 殘留上下文管理（小窗口長 session）
+#    ——精簡工具面
+CODEGRAPH_MCP_TOOLS=explore,status
+#    ——開啟 dedup，不重送已看過的檔案
+CODEGRAPH_EXPLORE_DEDUP=1
+#    ——限制每次探索的節點數
+#    buildContext({ maxNodes: 15 })</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：官方數字是參考基準，你的 repo 必須自己量。重點是守住方法論（strict MCP config、封 CLI、4 runs 中位數）。殘留上下文的調校（dedup + maxNodes + 最少工具）是把「較大常駐 footprint」壓回可接受的關鍵。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>LLM 的非確定性導致結果波動</td><td>≥4 runs/arm 取中位數；問題寫死不要變；封 CLI 避免 WITHOUT arm 汙染</td></tr>
+  <tr><td><strong>品質</strong></td><td>throughput vs residual context 的相反指標</td><td>CodeGraph 處理較少 token 但留更多常駐——小窗口長 session 要把這個算進預算</td></tr>
+  <tr><td><strong>安全</strong></td><td>測試過程中洩漏程式碼到 LLM</td><td>CodeGraph 100% 本機；測試用的 LLM prompt 不含敏感邏輯；telemetry 可關</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（效能基準）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>WITH/WITHOUT</td><td>七 repo 的對照數字</td><td><a href="how-it-works.html">運作原理</a></td><td>效能基準講「用不用的差異」，運作原理講「怎麼做到的」</td></tr>
+  <tr><td>殘留上下文</td><td>dense payload 留在 window 的取捨</td><td><a href="mcp-tools.html">MCP 工具</a></td><td>效能基準講數量，MCP 工具講 dedup 機制如何減緩</td></tr>
+  <tr><td>CLI 封鎖</td><td>對照實驗的方法論完整性</td><td><a href="cli.html">CLI 指令</a></td><td>效能基準講「為什麼要封」，CLI 講「指令做什麼」</td></tr>
+  <tr><td>檔案讀取歸零</td><td>七 repo 全部 0 檔案讀取</td><td><a href="architecture.html">架構總覽</a></td><td>效能基準講結果，架構頁講「圖譜替代 grep+Read」的機制</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋「CLI 封鎖」為何是可信度的關鍵（官方 28 次跑中 26 次會偷用 CLI）
+- [ ] 能在自己的 repo 上建立一個最小 WITH/WITHOUT 對照（守住方法論）
+- [ ] 能區分 throughput（處理的 token）與 residual context（常駐 footprint）的差異
+- [ ] 能解釋為什麼「檔案讀取七個 repo 全歸零」是最強信號
+- [ ] 能設計殘留上下文的管理策略（dedup + maxNodes + 最少工具）
+- [ ] 能解釋「成本」欄比其他欄波動大的原因（需 discovery 的問題才省）
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

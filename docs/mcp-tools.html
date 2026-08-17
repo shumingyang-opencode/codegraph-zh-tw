@@ -200,6 +200,61 @@ codegraph callers charge --limit 20
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：多專案 MCP 協作 + sub-agent 整合</h2>
+<p>在一個跨三個 repo 的微服務架構中，主 agent 用 MCP 同時分析多個專案，sub-agent 用 CLI 對等指令完成 deep-dive。以下是完整流程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">多專案 MCP 工作流</span></div>
+<pre><code># ① 主 agent：切到另一個專案分析
+codegraph_explore {
+  "query": "payment 服務的入口、API 端點與依賴",
+  "projectPath": "/workspace/billing-service"
+}
+
+# ② 主 agent：精簡工具面，只保留最必要的
+#    CODEGRAPH_MCP_TOOLS=explore,status
+
+# ③ sub-agent（看不到 initialize response）：
+#    CLAUDE.md 已被安裝器寫入 marker-fenced 段落：
+#    "使用 `codegraph explore &lt;query&gt;` CLI 對等指令回答結構性問題"
+codegraph explore "payment 的 blast radius"
+codegraph callers charge --limit 20
+
+# ④ 主 agent 用 status 確認索引新鮮度
+codegraph_explore { "query": "check index freshness", "tool": "codegraph_status" }
+
+# ⑤ 驗證 MCP 與 CLI 的輸出一致性
+#    兩邊驅動同一個 CodeGraph class，答案一定一致</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：<code>initialize</code> response 只有主 agent 看得到，sub-agent 靠 instructions 檔的 marker-fenced 段落。MCP 與 CLI 驅動同一個 <code>CodeGraph</code> class，答案 100% 一致。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>explore 的 dedup 機制省 token</td><td>同一對話已顯示過的檔案改回傳 path + symbols pointer，不重送全文</td></tr>
+  <tr><td><strong>品質</strong></td><td>一個強工具 vs 多個窄工具的 agent 決策成本</td><td>一個瞄得準的工具減少 mis-pick、省上下文、讓 agent 在回答與編輯時都會用它</td></tr>
+  <tr><td><strong>安全</strong></td><td>無索引時 server 不列工具</td><td>agent 自然退回內建工具，不會拿到半成品答案；<code>projectPath</code> 只能在有索引的專案間切換</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（MCP 工具）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>explore 輸出</td><td>MCP 工具的回應格式與設計理由</td><td><a href="cli.html">CLI 指令</a></td><td>MCP 有 initialize 指引，CLI 沒有；兩者 explore 輸出逐字元一致</td></tr>
+  <tr><td>工具面管理</td><td>CODEGRAPH_MCP_TOOLS allowlist</td><td><a href="config.html">設定</a></td><td>MCP 工具頁講工具選擇，設定頁講環境變數全貌</td></tr>
+  <tr><td>無索引行為</td><td>server 宣告 inactive，不列工具</td><td><a href="security.html">隱私與安全</a></td><td>MCP 頁講工具行為，安全頁講資料保護</td></tr>
+  <tr><td>sub-agent</td><td>靠 instructions 檔的 marker-fenced 段落</td><td><a href="code/installer.html">installer 程式碼</a></td><td>MCP 頁講使用場景，installer 講怎麼寫入 marker</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋為什麼「只暴露一個工具」是刻意的設計，以及它如何減少 agent 的認知負擔
+- [ ] 能用 <code>CODEGRAPH_MCP_TOOLS=explore,status</code> 精簡工具面
+- [ ] 能區分 MCP <code>initialize</code> response 的指引 vs instructions 檔的 marker-fenced 段落
+- [ ] 能解釋 <code>projectPath</code> 參數如何讓一個 server 服務多個專案
+- [ ] 能驗證 MCP 與 CLI 的 explore 輸出一致性（逐字元比對）
+- [ ] 能解釋「無索引時 server 不列工具」如何保護 agent 不拿到半成品答案
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

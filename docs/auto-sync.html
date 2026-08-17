@@ -170,6 +170,77 @@ codegraph sync   # 在 agent 工作前先對帳一次
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：從手動 sync 到全自動同步的遷移</h2>
+<p>一個團隊從「每次改完手動 <code>codegraph sync</code>」遷移到「watcher 全自動 + CI pre-flight sync」的完整過程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">同步策略遷移</span></div>
+<pre><code># ═══ Phase 1：現狀——手動 sync（容易忘記） ═══
+codegraph sync          # 每次改完都要記得跑
+codegraph status        # 看 Last sync 是否太舊
+
+# ═══ Phase 2：啟動 watcher——全自動 ═══
+
+# ① 啟動 MCP server（自動帶 watcher）
+codegraph serve --mcp &amp;
+
+# ② 確認 watcher 在跑
+codegraph status
+# Daemon:  running
+# Watcher: FSEvents (active)
+
+# ③ 測試：改一支檔案，等 2 秒
+echo "// auto-sync test" >> src/utils.ts
+sleep 3
+codegraph status   # Pending sync 已清空
+
+# ═══ Phase 3：大型 repo 調校 ═══
+
+# ④ 大型 repo 把 debounce 調大
+export CODEGRAPH_WATCH_DEBOUNCE_MS=8000    # [100ms, 60s]
+
+# ⑤ 確認 build 產物被排除
+codegraph status | grep -i excluded
+
+# ═══ Phase 4：CI 環境——pre-flight sync ═══
+
+# ⑥ CI 沒有 watcher，手動 sync 一次
+codegraph sync
+# 確認 Last sync 是最新的
+codegraph status
+
+# ⑦ 用 connect-time catch-up 驗證
+#    重啟 MCP server 後第一次呼叫會自動對帳</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：三層機制各防住不同缺口——watcher 防「正在編輯」、staleness banner 防「debounce 窗口」、catch-up 防「離線編輯」。debounce 是「新鮮度 vs 重同步成本」的旋鈕。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>debounce 過小導致頻繁重同步</td><td>大型 repo 調到 8s+；中型 repo 2-4s；編輯密集時調大</td></tr>
+  <tr><td><strong>品質</strong></td><td>staleness banner 的誠實性</td><td>agent 看到 <code>⚠️</code> 會先 Read 該檔再作答，避免拿到過期答案</td></tr>
+  <tr><td><strong>安全</strong></td><td>watcher 的資源消耗</td><td>FSEvents/inotify 有 kernel 層限制；sandbox 環境 watcher 可能被停用，需手動 sync</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（自動同步）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>三層機制</td><td>watcher + banner + catch-up 的觸發時機</td><td><a href="how-it-works.html">運作原理</a></td><td>auto-sync 講觸發細節，運作原理講「四階段中的第四階段」</td></tr>
+  <tr><td>debounce</td><td>可調 [100ms, 60s] 的環境變數</td><td><a href="config.html">設定</a></td><td>auto-sync 講行為，設定頁列環境變數速查</td></tr>
+  <tr><td>staleness</td><td>debounce 窗口內的誠實標記</td><td><a href="mcp-tools.html">MCP 工具</a></td><td>auto-sync 講 banner 機制，MCP 工具講 agent 如何處理 banner</td></tr>
+  <tr><td>CI sync</td><td>手動 sync + connect-time catch-up</td><td><a href="cli.html">CLI 指令</a></td><td>auto-sync 講 watcher 關閉時的 fallback，CLI 講 sync 指令用法</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋三層機制各自防住什麼缺口（debounce 窗口、離線編輯、sandbox 環境）
+- [ ] 能觀察 <code>codegraph status</code> 的 pending → 清空過程，驗證 debounce 行為
+- [ ] 能根據 repo 規模選擇適當的 <code>CODEGRAPH_WATCH_DEBOUNCE_MS</code> 值
+- [ ] 能在 CI 環境（無 watcher）正確執行 pre-flight sync
+- [ ] 能解釋 connect-time catch-up 的 <code>(size, mtime) + content-hash</code> 對帳機制
+- [ ] 能區分「自動同步」與「手動 sync」的適用時機
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

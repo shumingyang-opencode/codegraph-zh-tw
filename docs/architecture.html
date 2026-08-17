@@ -167,6 +167,77 @@ codegraph impact PaymentGateway --depth 3
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：大型 monorepo 完整分析專案</h2>
+<p>假設你拿到一個 50+ package 的 monorepo（前端 React、後端 Go、資料處理 Python），要做一次大規模 refactor 前的<strong>完整依賴審計</strong>。以下是從零到產出報告的端到端流程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">端到端分析工作流</span></div>
+<pre><code># ① 初始化整個 monorepo（副檔名自動分派語言）
+cd /path/to/monorepo
+codegraph init
+
+# ② 確認索引覆蓋率
+codegraph status
+# Backend:   node:sqlite — built-in (full WAL)
+# Indexed 3,842 files → 89,214 nodes, 245,678 edges
+
+# ③ 建立 MCP 連線，讓 agent 參與分析
+codegraph serve --mcp &amp;
+
+# ④ 在 agent session 中逐步分析
+#    ——先摸清 package 佈局
+codegraph files --max-depth 3 --filter "packages/"
+
+# ⑤ 鎖定跨服務的關鍵入口
+codegraph query "PaymentGateway" --kind class --limit 20
+codegraph query "OrderService" --kind class --limit 20
+
+# ⑥ 追蹤從前端 → 後端 → 資料層的完整呼叫路徑
+codegraph explore "checkout 從 React checkout page → Go payment API → Python fraud detection 的完整路徑"
+
+# ⑦ 量化 refactor 的 blast radius
+codegraph impact PaymentGateway --depth 3
+# Impact of changing "PaymentGateway" — 347 affected symbols:
+#   42 files, 12 packages, 3 languages
+
+# ⑧ 找出受影響的測試
+git diff --name-only HEAD~5 | codegraph affected --stdin --quiet
+# → src/payment.test.ts
+# → packages/api/payment_test.go
+# → tests/test_fraud.py
+
+# ⑨ 把結果產出為報告
+codegraph impact PaymentGateway --depth 3 --json > impact-report.json</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：整個流程從 init 到報告只需幾分鐘。單一入口 + 零設定讓跨語言 monorepo 一個 <code>init</code> 涵蓋；<code>explore</code> 跨語言邊界的呼叫路徑是 grep 做不到的；<code>impact</code> 的數字直接變成 refactor 風險清單；<code>affected</code> 把「改什麼」轉成「跑哪些測試」。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>大型 monorepo 的 index 時間與 memory 使用</td><td>排除 <code>node_modules</code>/<code>dist</code> 等大目錄；用 <code>.gitignore</code> 減少噪音；container-aware worker pool 會自動依核心數調整</td></tr>
+  <tr><td><strong>品質</strong></td><td>跨語言邊界的 heuristic 邊可信度</td><td>每個 heuristic 邊都標 <code>provenance:'heuristic'</code> + <code>synthesizedBy</code> channel；用 <code>codegraph node</code> 手動抽查關鍵 hop</td></tr>
+  <tr><td><strong>安全</strong></td><td>圖譜資料是否洩漏敏感資訊</td><td>100% 本機 SQLite，無外部服務；telemetry 可關（<code>codegraph telemetry off</code>）；verified releases 附 SLSA attestation</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（架構總覽）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>管線描述</td><td>四層 pipeline 總覽 + 模組職責表</td><td><a href="how-it-works.html">運作原理</a></td><td>本文是靜態結構圖，運作原理是動態執行流程</td></tr>
+  <tr><td>CodeGraph class</td><td>唯一公開入口 + facade pattern</td><td><a href="code/main.html">程式碼對照 · main</a></td><td>架構頁講角色，程式碼對照講實作細節</td></tr>
+  <tr><td>Rust kernel</td><td>「一個檔案只跨界一次」效能關鍵</td><td><a href="languages.html">語言支援</a></td><td>架構頁講跨界策略，語言支援講 20 語言的驗證覆蓋率</td></tr>
+  <tr><td>安裝器</td><td>9 個 target + registry 設計</td><td><a href="cli.html">CLI 指令</a>、<a href="code/installer.html">installer 程式碼</a></td><td>架構頁是全景，CLI 是操作手冊，程式碼對照是實作</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能畫出完整的四層 pipeline 圖，並標出每層的輸入/輸出資料格式
+- [ ] 能解釋 <code>CodeGraph</code> 的 facade pattern 為何對「單一入口」原則至關重要
+- [ ] 能用 <code>codegraph init</code> + <code>codegraph explore</code> + <code>codegraph impact</code> 完成一個跨語言 monorepo 的依賴審計
+- [ ] 能解釋 Rust kernel 的「逐位元組驗證」如何保證跨語言抽取一致性
+- [ ] 能在 10 分鐘內用 CLI 產出一份 JSON 格式的 blast radius 報告
+- [ ] 能區分 heuristic 邊與 AST 邊的可信度差異，並用 <code>synthesizedBy</code> 追蹤來源
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

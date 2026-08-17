@@ -183,6 +183,78 @@ codegraph query static   # 應該查不到 static 的符號</code></pre>
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：複雜 monorepo 的完整設定策略</h2>
+<p>一個同時有 git + SVN 雙 VCS、vendored theme、自訂副檔名的 legacy monorepo，如何用一份 <code>codegraph.json</code> 精確控制索引範圍：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">完整設定工作流</span></div>
+<pre><code># ① 先看哪些檔案「不該進圖」
+git check-ignore vendor/         # vendor 被 gitignore → include 可救回
+git check-ignore src/            # src 被 SVN 管所以被 gitignore → 需要 include
+
+# ② 建立 codegraph.json（三種設定一次到位）
+cat > codegraph.json &lt;&lt; 'EOF'
+{
+  "include": ["src/", "Tools/"],
+  "exclude": [
+    "static/metronic-theme/",
+    "**/vendor/**",
+    "**/*.min.js",
+    "**/*.generated.dart"
+  ],
+  "extensions": {
+    ".dota_lua": "lua",
+    ".tpl": "php",
+    ".hbs": "javascript",
+    ".bridge": "objective-c"
+  }
+}
+EOF
+
+# ③ 重新索引
+codegraph index --force
+
+# ④ 驗證「進圖的」與「沒進圖的」
+codegraph files --filter "src/" | head -10     # src 進圖了
+codegraph files --filter "static/" | head -5   # static/metronic 沒進圖
+codegraph query metronic                        # 應該查不到
+
+# ⑤ 驗證 extensions 對映
+codegraph query "@interface" --kind class --limit 5   # ObjC 進圖
+codegraph files --filter "*.dota_lua" | head -5        # Lua 進圖
+
+# ⑥ 確認排除優先權：include 被 exclude 覆蓋的情況
+codegraph files | grep "vendor" | wc -l       # 應該是 0</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：三層排除的優先權是 <strong>內建跳過 → gitignore → exclude</strong>；<code>include</code> 只能救回被 gitignore 排除的，不能救回內建跳過的。改 extensions 對映後必須 <code>index --force</code> 重跑。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>過多 include 會拖慢索引</td><td>只 <code>include</code> 真正需要分析的目錄；vendored 依賴通常不值得索引</td></tr>
+  <tr><td><strong>品質</strong></td><td>extensions 對映值打錯不會報錯</td><td>只會警告並跳過。用 <code>codegraph status</code> 檢查語言分佈，確認新語言有進圖</td></tr>
+  <tr><td><strong>安全</strong></td><td><code>codegraph.json</code> 該不該 commit</td><td>排除/納入/對映設定應 commit（團隊共享）；<code>CODEGRAPH_DIR</code> 等環境變數不該 commit</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（設定）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>排除規則</td><td>三層排除優先權 + include/exclude</td><td><a href="how-it-works.html">運作原理</a></td><td>設定頁講規則，運作原理講「為什麼要跳過」</td></tr>
+  <tr><td>extensions</td><td>非標準副檔名對映</td><td><a href="languages.html">語言支援</a></td><td>設定頁講怎麼對映，語言支援講哪些語言被支援</td></tr>
+  <tr><td>.gitignore</td><td>gitignore 無法丟已 commit 目錄</td><td><a href="security.html">隱私與安全</a></td><td>設定頁的排除是索引範圍，安全頁的排除是資料保護</td></tr>
+  <tr><td>環境變數</td><td>CODEGRAPH_DIR 等速查</td><td><a href="auto-sync.html">自動同步</a></td><td>設定頁列變數，auto-sync 講 debounce 變數的行為</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋三層排除的優先權（內建跳過 → gitignore → exclude），並說出 <code>include</code> 的限制
+- [ ] 能建立 <code>codegraph.json</code> 並同時設定 exclude、include、extensions
+- [ ] 能用 <code>git check-ignore</code> 確認哪些檔案被 gitignore，並決定是否需要 <code>include</code>
+- [ ] 能區分 <code>include</code> 與 <code>includeIgnored</code> 的不同用途
+- [ ] 能在改 extensions 對映後正確執行 <code>index --force</code> 重跑
+- [ ] 能決定 <code>codegraph.json</code> 的哪些設定該 commit、哪些不該 commit
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

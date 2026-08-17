@@ -196,6 +196,76 @@ codegraph node "src/services/userService.ts:45"   # 帶行號讀檔
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：從 git clone 到 agent 即時問答的完整建置</h2>
+<p>從拿到一個陌生專案到能讓 agent 即時回答架構問題，以下是<strong>零知識起點</strong>的完整流程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">零知識到即時問答</span></div>
+<pre><code># ① 克隆專案
+git clone https://github.com/gin-gonic/gin.git
+cd gin
+
+# ② 一次 init 完成建圖（零設定，副檔名自動分派 Go）
+codegraph init
+# ◆ Indexed 487 files
+# ● 8,921 nodes, 23,456 edges in 0.8s
+
+# ③ 確認四階段都跑完
+codegraph status
+# Backend:   node:sqlite — built-in (full WAL)
+# Journal:   wal
+# Nodes by Kind:
+#   function    1,203
+#   method        876
+#   import        654
+#   route          18          ← 框架路由也自動偵測
+
+# ④ 啟動 MCP server，讓 agent 可即時查詢
+codegraph serve --mcp &amp;
+
+# ⑤ 在 agent session 中開始問問題
+# agent 呼叫 codegraph_explore：
+#   "gin 的 HTTP handler 是怎麼被路由到的？"
+# 回傳：route 節點 → handler 函式 → middleware 鏈 → 相關 test
+
+# ⑥ 自動同步驗證：改一支檔案，等 2 秒
+echo "// test change" >> gin.go
+sleep 3
+codegraph status   # Pending sync 已清空，圖已更新
+
+# ⑦ 用 CLI 驗證 agent 的答案
+codegraph callers "gin.Default" --limit 5
+codegraph impact "gin.Default" --depth 2</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：四階段全部是確定性的——抽取由 tree-sitter AST 決定、儲存進 SQLite WAL、解析靠 import/名稱/框架規則、同步靠檔案事件。沒有 LLM、沒有 embedding，同一個輸入一定產出同一個圖。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>索引時間 vs 查詢時間的 trade-off</td><td>索引是一次性成本（幾秒到幾分鐘）；查詢是毫秒級。大型 repo 先排除 <code>node_modules</code>/<code>dist</code>；debounce 預設 2s 可用 <code>CODEGRAPH_WATCH_DEBOUNCE_MS</code> 調</td></tr>
+  <tr><td><strong>品質</strong></td><td>確定性抽取的可驗證性</td><td>同一輸入必產同一圖——可重現、可 diff、可信任。FTS5 搜的是符號名稱，不是檔案內文，搜尋範圍要搞清楚</td></tr>
+  <tr><td><strong>安全</strong></td><td>本地 SQLite 的資料保護</td><td>`.codegraph/` 目錄應加入 <code>.gitignore</code>；WAL 模式有讀寫並行安全；多 process 寫入會觸發 lock</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（運作原理）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>四階段 vs 模組</td><td>動態執行流程（抽取→儲存→解析→同步）</td><td><a href="architecture.html">架構總覽</a></td><td>運作原理講「怎麼跑」，架構總覽講「哪些模組負責什麼」</td></tr>
+  <tr><td>確定性</td><td>強調「無 LLM、可重現」</td><td><a href="security.html">隱私與安全</a></td><td>運作原理的確定性是品質保證，安全頁的確定性是資料不外洩</td></tr>
+  <tr><td>auto-sync</td><td>三層機制的觸發時機</td><td><a href="auto-sync.html">自動同步機制</a></td><td>本文簡述，auto-sync 頁深入 debounce/banner/catch-up 細節</td></tr>
+  <tr><td>效能數字</td><td>dogfooding 實測（570 檔 1.7s）</td><td><a href="benchmarks.html">效能基準</a></td><td>運作原理是單機數字，效能基準是 WITH/WITHOUT 對照</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋四階段各自做什麼，以及為什麼「確定性」是信任的來源
+- [ ] 能用 <code>codegraph init</code> 建立索引，並用 <code>codegraph status</code> 驗證四階段完成
+- [ ] 能解釋 tree-sitter 比正則表達式精準在哪（巢狀結構、註解、字串中的假代碼）
+- [ ] 能區分 FTS5 搜尋「符號名稱」vs grep 搜尋「檔案內文」的差異
+- [ ] 能觀察 auto-sync 的 debounce 窗口（修改後 <code>status</code> 顯示 pending → 等待 → 清空）
+- [ ] 能解釋「worker pool 依實際核心數 + 可用 RAM 決定規模」的 container-aware 設計
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

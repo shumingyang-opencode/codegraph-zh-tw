@@ -174,6 +174,64 @@ codegraph explore "runtime 的排程核心與相依"
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：建立自己的 meta 教學案例</h2>
+<p>用 graphify + codegraph 雙工具分析你自己的專案，建立一個可複現的 meta 教學案例：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">自建 meta 案例</span></div>
+<pre><code># ① 準備語料（你自己的專案）
+git clone https://github.com/your-org/your-project.git
+cd your-project
+
+# ② graphify 做 code-only 抽取 + cluster
+graphify extract . --code-only
+GRAPHIFY_VIZ_NODE_LIMIT=10000 graphify cluster-only .
+
+# ③ codegraph 做 AST 精準引用圖
+codegraph init
+codegraph status
+# → 比較 graphify 節點數 vs codegraph 節點數
+
+# ④ 找出兩種圖的「邊界差異」
+#    graphify 社群 vs 資料夾結構 → 架構 drift 訊號
+#    codegraph impact 的受影響集合 vs graphify 社群 → 驗證共識
+
+# ⑤ 用 codegraph explore 回答架構問題
+codegraph explore "這個專案的架構邊界在哪裡？哪些模組最獨立？"
+
+# ⑥ 產出對照報告
+codegraph status > /tmp/codegraph-stats.txt
+# graphify 輸出見 .graphify/ 目錄</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：graphify 的圖是「內容相似度 + 引用結構」的社群發現；codegraph 的圖是確定性 AST 抽取的符號與邊。兩者的節點數不可直接比，<strong>邊界的「形狀」才可比</strong>。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>兩種工具的索引時間差異</td><td>graphify 是一次性掃描；codegraph 有 auto-sync 增量更新。長期維護選 codegraph</td></tr>
+  <tr><td><strong>品質</strong></td><td>數字對版本高度敏感</td><td>v1.5.0、570 檔、c6aaa20——上游前進一格數字就不同，這是「圖是活的」的證據</td></tr>
+  <tr><td><strong>安全</strong></td><td>兩種工具的資料外洩風險</td><td>graphify 用 <code>--code-only</code> 零 LLM；codegraph 100% 本機 SQLite。兩者都無外部服務</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（實作案例）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>meta 示範</td><td>用知識圖譜工具分析知識圖譜工具</td><td><a href="architecture.html">架構總覽</a></td><td>案例頁是實證，架構頁是理論</td></tr>
+  <tr><td>graphify vs codegraph</td><td>語料 cluster vs AST 引用圖的差異</td><td><a href="how-it-works.html">運作原理</a></td><td>案例頁講兩種圖的對照，運作原理講 codegraph 的抽取機制</td></tr>
+  <tr><td>dogfooding</td><td>在自己源碼上跑的真實數字</td><td><a href="benchmarks.html">效能基準</a></td><td>案例頁是單機數字，效能基準是 WITH/WITHOUT 對照</td></tr>
+  <tr><td>互動圖</td><td>可操作的互動知識圖譜</td><td><a href="mcp-tools.html">MCP 工具</a></td><td>案例頁是靜態互動圖，MCP 工具是動態查詢</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能解釋「用知識圖譜工具分析知識圖譜工具」的 meta 價值
+- [ ] 能區分 graphify（語料 cluster）與 codegraph（AST 引用圖）的抽取哲學差異
+- [ ] 能在自己的專案上重現雙工具分析（graphify + codegraph）
+- [ ] 能解讀 <code>codegraph status</code> 的完整輸出（nodes by kind、language 分佈）
+- [ ] 能解釋為什麼 graphify 的 7,987 節點與 codegraph 的 12,733 節點不同（≥3 種來源差異）
+- [ ] 能用 <code>codegraph explore</code> 回答架構問題，並與 graphify 社群做交叉驗證
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

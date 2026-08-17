@@ -201,6 +201,81 @@ cg.close();</code></pre>
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：用 Library API 建立 IDE 級程式碼分析工具</h2>
+<p>用 CodeGraph Library API 建立一個 Node.js CLI 工具，自動產生「每次 PR 的影響報告」+「架構違規偵測」：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">IDE 級分析工具</span></div>
+<pre><code># ① 建立專案
+mkdir code-analyzer && cd code-analyzer
+npm init -y && npm i @colbymchenry/codegraph
+
+# ② 建立分析腳本
+cat > analyze.mjs &lt;&lt; 'EOF'
+import CodeGraph from '@colbymchenry/codegraph';
+
+const cg = await CodeGraph.open(process.cwd(), { sync: true });
+
+// Part A：找出所有 controller 及其 callers 數量
+const controllers = cg.searchNodes('Controller');
+for (const { node } of controllers.slice(0, 10)) {
+  const callers = cg.getCallers(node.id);
+  console.log(`[CONTROLLER] ${node.name}: ${callers.length} callers`);
+}
+
+// Part B：偵測架構違規（底層直接呼叫 DB）
+const dbNodes = cg.searchNodes('DatabaseConnection');
+for (const { node } of dbNodes) {
+  const callers = cg.getCallers(node.id);
+  for (const c of callers) {
+    if (c.source.includes('controller') || c.source.includes('route')) {
+      console.log(`[VIOLATION] ${c.name} directly calls DB — should go through service layer`);
+    }
+  }
+}
+
+// Part C：為特定任務組出上下文
+const ctx = await cg.buildContext(
+  'refactor payment module to use dependency injection',
+  { maxNodes: 30, includeCode: true, format: 'markdown' }
+);
+console.log(`\n[CONTEXT] ${ctx.length} chars of structured context ready`);
+
+cg.close();
+EOF
+
+# ③ 執行分析
+node analyze.mjs</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：Library API 與 CLI/MCP 完全對應——<code>searchNodes</code> = <code>codegraph query</code>，<code>getCallers</code> = <code>codegraph callers</code>，<code>buildContext</code> = <code>codegraph explore</code>。同一個 CodeGraph class，三種入口。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>大 repo 一次全量載入可能 memory 暴漲</td><td>用 <code>sync()</code> 增量更新而非 <code>indexAll()</code>；分批處理查詢結果</td></tr>
+  <tr><td><strong>品質</strong></td><td>private constructor 防止初始化順序錯誤</td><td>一律走 static factory（<code>init</code>/<code>open</code>/<code>recreate</code>）；init 預設不索引，open 預設不 sync</td></tr>
+  <tr><td><strong>安全</strong></td><td>Node 22.5+ 的 <code>node:sqlite</code> 需求</td><td>Electron bundled Node ≥22.5 也算；CLI/MCP server 跑在 self-contained bundle，不受此限</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（Library 用法）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>API 對應</td><td>searchNodes / getCallers / buildContext</td><td><a href="cli.html">CLI 指令</a></td><td>Library 是 JS 物件返回值，CLI 是文字排版輸出</td></tr>
+  <tr><td>CodeGraph class</td><td>private constructor + static factory</td><td><a href="architecture.html">架構總覽</a></td><td>Library 講 API 使用，架構頁講 facade pattern 設計</td></tr>
+  <tr><td>init/open 行為</td><td>init 預設不索引、open 預設不 sync</td><td><a href="how-it-works.html">運作原理</a></td><td>Library 的預設值更保守，CLI 的 <code>init</code> 自動建圖</td></tr>
+  <tr><td>watch/unwatch</td><td>啟動/停止檔案監看自動同步</td><td><a href="auto-sync.html">自動同步</a></td><td>Library 講 API，auto-sync 講三層機制的內部運作</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能用 <code>import</code> 和 <code>require</code> 兩種方式嵌入 CodeGraph Library
+- [ ] 能解釋 <code>CodeGraph.init()</code> vs <code>CodeGraph.open()</code> 的預設行為差異
+- [ ] 能用 Library API 建立一個自動產生 PR 影響報告的腳本
+- [ ] 能解釋 private constructor 為什麼是必要的（防止初始化順序錯誤）
+- [ ] 能用 <code>buildContext()</code> 為特定任務組出 AI 要的上下文
+- [ ] 能區分 Library（JS runtime）vs CLI/MCP（self-contained bundle）的 Node 版本需求
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

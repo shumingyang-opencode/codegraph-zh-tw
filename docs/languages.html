@@ -189,6 +189,80 @@ codegraph index --force</code></pre>
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：多語言 monorepo 的語言支援評估</h2>
+<p>一個包含 TypeScript（前端）、Python（ML pipeline）、Go（API）、Rust（效能核心）的 monorepo，如何評估 CodeGraph 的語言支援深度：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">多語言評估工作流</span></div>
+<pre><code># ① 初始化整個 monorepo（副檔名自動分派）
+cd polyglot-monorepo
+codegraph init
+
+# ② 查看各語言的索引統計
+codegraph status
+# Languages detected:
+#   typescript  42%   (Rust kernel)
+#   python      28%   (Rust kernel)
+#   go          18%   (Rust kernel)
+#   rust        12%   (Rust kernel)
+
+# ③ 量測各語言的覆蓋率
+#    TypeScript（Rust kernel，95.8%）
+codegraph query "Controller" --kind class --limit 20    # 完整支援
+
+#    Python（Rust kernel，100%）
+codegraph query "def " --kind function --limit 20       # 完整支援
+
+#    Go（Rust kernel，96.6%）
+codegraph query "Handler" --kind interface --limit 20   # 完整支援
+
+# ④ 找出「斷流點」：跨語言的呼叫路徑
+codegraph explore "TypeScript 前端呼叫 Go API 的完整路徑"
+
+# ⑤ 量化 refactor 的 blast radius（跨語言）
+codegraph impact UserService --depth 3
+# 影響範圍：TS 12 files + Python 3 files + Go 5 files
+
+# ⑥ 用 extensions 對映非標準副檔名（如有）
+cat > codegraph.json &lt;&lt; 'EOF'
+{
+  "extensions": {
+    ".proto": "go",
+    ".templ": "html"
+  }
+}
+EOF
+codegraph index --force</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：四個主流語言全部走 Rust kernel（原生編譯效能），覆蓋率 95%+。殘餘是靜態分析的誠實前緣（reflection、DI container）。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>Rust kernel vs 可攜引擎的效能差異</td><td>20 個主流語言走 Rust（原生編譯），其餘走可攜 WASM 引擎。效能差異在大型 repo 上才明顯</td></tr>
+  <tr><td><strong>品質</strong></td><td>coverage 100% ≠ 全部解析成功</td><td>定義是「有至少一個已解析跨檔依賴者的符號來源檔佔比」，不代表 dynamic dispatch 全被解析</td></tr>
+  <tr><td><strong>安全</strong></td><td>tree-sitter grammar 的供應鏈安全</td><td>grammar 編進 Rust binary，逐位元組驗證對齊參考引擎——不存在 runtime 下載 grammar 的風險</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（語言支援）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>20 語言</td><td>Rust kernel 原生編譯的語言清單</td><td><a href="architecture.html">架構總覽</a></td><td>語言支援講哪些語言，架構總覽講 Rust kernel 的跨界策略</td></tr>
+  <tr><td>coverage</td><td>Fair coverage 的定義與實測數字</td><td><a href="benchmarks.html">效能基準</a></td><td>語言覆蓋率是「解析品質」，效能基準是「使用效率」</td></tr>
+  <tr><td>extensions</td><td>非標準副檔名對映</td><td><a href="config.html">設定</a></td><td>語言支援講支援哪些語言，設定頁講怎麼對映</td></tr>
+  <tr><td>跨檔解析</td><td>import resolver + name matcher</td><td><a href="how-it-works.html">運作原理</a></td><td>語言支援講解析深度，運作原理講 resolution 階段</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能區分 Rust kernel（20 語言）與可攜引擎（其餘語言）的差異
+- [ ] 能用 <code>codegraph status</code> 查看各語言的索引統計與分佈
+- [ ] 能解釋「Fair coverage」的定義：有至少一個已解析跨檔依賴者的符號來源檔佔比
+- [ ] 能用 <code>extensions</code> 對映非標準副檔名到受支援語言
+- [ ] 能解釋為什麼 coverage 100% 不代表「全部解析成功」
+- [ ] 能評估 Objective-C Partial support 對混合專案的影響範圍
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

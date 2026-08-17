@@ -171,6 +171,82 @@ codegraph telemetry        # 應顯示 disabled
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：企業級安全合規部署</h2>
+<p>一個有嚴格資安政策的企業，要在 air-gapped 環境部署 CodeGraph，且全團隊統一 telemetry 政策。從驗證到部署的完整流程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">企業合規部署工作流</span></div>
+<pre><code># ═══ Phase 1：有網端——驗證與下載 ═══
+
+# ① 驗證 npm 套件簽章
+npm audit signatures
+# ok (verified signatures)
+
+# ② 驗證 GitHub Release（含 SLSA attestation）
+gh attestation verify codegraph-darwin-arm64.tar.gz -R colbymchenry/codegraph
+# gh attestation verify: OK
+
+# ③ 比對 checksum
+sha256sum -c SHA256SUMS
+
+# ④ 透過批准通道搬進 air-gapped 機
+scp codegraph-darwin-arm64.tar.gz build-01:/opt/vendor/
+
+# ═══ Phase 2：air-gapped 機——安裝與設定 ═══
+
+# ⑤ 安裝（離線）
+tar xzf /opt/vendor/codegraph-darwin-arm64.tar.gz -C /usr/local/bin/
+
+# ⑥ 統一關 telemetry（三個開關一起設）
+codegraph telemetry off
+export CODEGRAPH_TELEMETRY=0
+export DO_NOT_TRACK=1
+
+# ⑦ 確認關閉
+codegraph telemetry
+# Telemetry disabled.
+
+# ═══ Phase 3：稽核證據 ═══
+
+# ⑧ 產出稽核報告
+cat > audit-report.txt &lt;&lt; EOF
+Tool: CodeGraph
+Version: $(codegraph version)
+Telemetry: disabled (verified)
+Binary source: SLSA Build Level 2 attestation
+npm signatures: verified
+Checksum: $(sha256sum /usr/local/bin/codegraph)
+EOF</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：三個 telemetry 開關（CLI 指令、<code>CODEGRAPH_TELEMETRY=0</code>、<code>DO_NOT_TRACK=1</code>）層層設防；OIDC trusted publishing 確保 npm 發行無長期 token 風險；SLSA attestation 確保 binary 來自官方 CI。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>本機 SQLite 查詢速度 vs 遠端服務</td><td>本機查詢是毫秒級，無網路延遲；WAL 模式支援讀寫並行</td></tr>
+  <tr><td><strong>品質</strong></td><td>verified releases 的完整驗證鏈</td><td>npm provenance → GitHub attestation → checksum，三層驗證缺一不可</td></tr>
+  <tr><td><strong>安全</strong></td><td>telemetry 資料欄位的最小化</td><td>不含程式碼、路徑、檔名、符號名、查詢或 IP；在本機聚合為每日總數後才送出</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（隱私與安全）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>100% 本機</td><td>資料不出機器的保證</td><td><a href="how-it-works.html">運作原理</a></td><td>安全頁講資料不外洩，運作原理講本地運算流程</td></tr>
+  <tr><td>telemetry</td><td>匿名統計的收集範圍與關閉方式</td><td><a href="config.html">設定</a></td><td>安全頁講 privacy guarantee，設定頁列環境變數速查</td></tr>
+  <tr><td>verified releases</td><td>OIDC + provenance + SLSA 驗證</td><td><a href="architecture.html">架構總覽</a></td><td>安全頁講信任鏈，架構頁講 installer 的 registry 設計</td></tr>
+  <tr><td>daemon socket</td><td>local socket 的資料保護</td><td><a href="auto-sync.html">自動同步</a></td><td>安全頁講 socket 安全，auto-sync 講 watcher 的觸發機制</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能用三個不同方式關閉 telemetry（CLI 指令、<code>CODEGRAPH_TELEMETRY=0</code>、<code>DO_NOT_TRACK=1</code>）
+- [ ] 能用 <code>npm audit signatures</code> 驗證 npm 套件的 provenance attestation
+- [ ] 能用 <code>gh attestation verify</code> 驗證 GitHub Release 的 SLSA 簽章
+- [ ] 能解釋 OIDC trusted publishing 為何比長期 token 更安全
+- [ ] 能產出一份完整的稽核報告，包含版本、telemetry 狀態、binary 來源驗證
+- [ ] 能解釋「本機聚合為每日總數」vs「每次即時送出」在隱私上的差異
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

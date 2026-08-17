@@ -248,6 +248,90 @@ git diff --name-only | codegraph affected --stdin --quiet</code></pre>
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：CI/CD + on-call 的完整 CLI 工作流</h2>
+<p>將 CLI 整合進團隊日常：CI 用 <code>affected</code> 精準跑測試，on-call 用 <code>explore</code> 快速定位根因。以下是從設定到實際使用的端到端流程：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">CI + on-call 整合</span></div>
+<pre><code># ═══ Part A：CI/CD 整合 ═══
+
+# ① 建立 pre-push hook，只跑受影響的測試
+cat > .git/hooks/pre-push &lt;&lt; 'EOF'
+#!/usr/bin/env bash
+AFFECTED=$(git diff --name-only HEAD | codegraph affected --stdin --quiet)
+if [ -n "$AFFECTED" ]; then
+  echo "Running affected tests: $AFFECTED"
+  npx vitest run $AFFECTED
+else
+  echo "No affected tests — skipping"
+fi
+EOF
+chmod +x .git/hooks/pre-push
+
+# ② 建立 GitHub Actions workflow
+cat > .github/workflows/affected-tests.yml &lt;&lt; 'EOF'
+name: Affected Tests
+on: [pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx @colbymchenry/codegraph init
+      - run: |
+          AFFECTED=$(git diff --name-only origin/main | codegraph affected --stdin --quiet)
+          if [ -n "$AFFECTED" ]; then
+            npx vitest run $AFFECTED
+          fi
+EOF
+
+# ═══ Part B：On-call 快速定位 ═══
+
+# ③ production 報錯，從錯誤訊息反向追蹤
+codegraph callers checkout --json | jq '.callers[].symbol'
+
+# ④ 一次拿完整呼叫路徑
+codegraph explore "checkout 從 API entry → validatePayment → stripe charge 的完整鏈"
+
+# ⑤ 鎖定可疑函式，看它呼叫誰
+codegraph callees validatePayment --limit 20
+
+# ⑥ 評估修復的爆炸半徑
+codegraph impact validatePayment --depth 2
+
+# ⑦ 確認修復不會漏測
+git diff --name-only | codegraph affected --stdin --quiet</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：CLI 每個指令都是薄殼——參數整理好 → 呼叫 CodeGraph class → 排版輸出。<code>explore</code> 與 MCP 工具逐字元一致，CI 腳本與 agent session 拿到的是同一份答案。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td><code>affected --stdin</code> 的 depth 參數影響掃描範圍</td><td>depth 太小會漏測、太大會掃太多；建議先用預設值 5，再依實際結果調整</td></tr>
+  <tr><td><strong>品質</strong></td><td><code>--json</code> 輸出是與腳本世界接軌的正式契約</td><td>所有查詢指令都帶 <code>--json</code>，可接 jq/shell 管線自動化；避免 parse stderr</td></tr>
+  <tr><td><strong>安全</strong></td><td>uninstall 行為與 <code>--keep-cli</code> 的差異</td><td><code>codegraph uninstall</code> 移除 agent 設定 + CLI；<code>--keep-cli</code> 只移除設定保留 CLI</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（CLI 指令）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>explore 輸出</td><td>CLI 的 <code>codegraph explore</code> 輸出</td><td><a href="mcp-tools.html">MCP 工具</a></td><td>兩者逐字元一致，但 MCP 工具多了 initialize response 指引</td></tr>
+  <tr><td>affected 指令</td><td>CI/CD 整合的 <code>affected --stdin</code></td><td><a href="auto-sync.html">自動同步</a></td><td>affected 是被動查詢，auto-sync 是主動監聽</td></tr>
+  <tr><td>init/index/sync</td><td>生命週期指令的操作手冊</td><td><a href="how-it-works.html">運作原理</a></td><td>CLI 講怎麼用，運作原理講背後做什麼</td></tr>
+  <tr><td>--json 輸出</td><td>所有查詢指令的結構化輸出</td><td><a href="library.html">Library 用法</a></td><td>CLI --json vs Library 的 JS 物件返回值</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能建立一個 pre-push hook，自動只跑受影響的測試
+- [ ] 能用 <code>git diff | codegraph affected --stdin --quiet</code> 管線找出所有受影響的測試
+- [ ] 能用 <code>--json</code> + jq 做自動化的 caller 數量統計
+- [ ] 能區分 <code>init</code>、<code>index</code>、<code>sync</code> 三個指令的適用時機
+- [ ] 能用 <code>codegraph explore</code> 在 3 步內從錯誤訊息走到根因
+- [ ] 能解釋 <code>explore</code> 與 MCP 工具「逐字元一致」的設計意義
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>

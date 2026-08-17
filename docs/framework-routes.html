@@ -165,6 +165,67 @@ codegraph callers /api/users   # 看 FastAPI 側 handler（route → function）
 </ol>
 </div>
 
+<div class="guide">
+<hr>
+<h2>🏗️ 專案級端到端 Worked Example：跨框架 API 合約審計</h2>
+<p>一個同時用 Express（Node.js）與 FastAPI（Python）的微服務架構，要確認「每個 API 端點都有對應的 route 節點」且「handler 邏輯正確連結」：</p>
+<div class="term">
+  <div class="term-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="term-title">跨框架 API 審計</span></div>
+<pre><code># ① 分別索引兩個服務
+cd api-gateway && codegraph init       # Express
+cd ../ml-service && codegraph init     # FastAPI
+
+# ② 抓出全部 route 節點
+cd api-gateway
+codegraph query "" --kind route --json | jq -r '.results[].name' | sort > /tmp/express-routes.txt
+
+cd ../ml-service
+codegraph query "" --kind route --json | jq -r '.results[].name' | sort > /tmp/fastapi-routes.txt
+
+# ③ 比對：找出「有 Express route 但沒有 FastAPI 對應」的端點
+comm -23 /tmp/express-routes.txt /tmp/fastapi-routes.txt
+
+# ④ 對每一條「斷裂」URL，從 handler 反查 source
+cd api-gateway
+codegraph callers /api/v1/predict    # Express 側 handler
+
+cd ../ml-service
+codegraph callers /predict            # FastAPI 側 handler
+
+# ⑤ 驗證 handler 的完整呼叫路徑
+codegraph explore "/api/v1/predict 從 Express route → middleware → proxy → FastAPI handler 的完整鏈"
+
+# ⑥ 產出合約報告
+codegraph query "" --kind route --json > /tmp/api-contract.json</code></pre>
+</div>
+<p><strong>關鍵觀察</strong>：route 節點是公開 API 的契約。用 route 節點把兩邊的「URL 集合」機械式比對，比人眼掃 routes 檔可靠——尤其 URL 數上百條時。</p>
+
+<h2>⚡ 效能 / 品質 / 安全深度</h2>
+<table>
+  <tr><th>面向</th><th>考量</th><th>實務建議</th></tr>
+  <tr><td><strong>效能</strong></td><td>route 節點的偵測時間</td><td>framework resolver 的 <code>detect()</code> 在檔案存在前就跑一次；indexAll 後必須 <code>runPostExtract()</code> 重跑偵測</td></tr>
+  <tr><td><strong>品質</strong></td><td>convention-heavy 框架的覆蓋率天花板</td><td>Spring 83.3%、Django 74.1%——框架用 DI/反射時 route 節點抓不到，這是誠實的靜態分析限制</td></tr>
+  <tr><td><strong>安全</strong></td><td>route 節點洩漏 API 結構</td><td>圖譜在本機 SQLite；route 節點只顯示 URL 模式，不含認證/授權邏輯</td></tr>
+</table>
+
+<h2>📄 文件間比較對照表</h2>
+<table>
+  <tr><th>面向</th><th>本文（框架路由）</th><th>相關文</th><th>差異說明</th></tr>
+  <tr><td>17 個框架</td><td>每個框架認得的路由寫法</td><td><a href="languages.html">語言支援</a></td><td>框架路由講「URL→handler」連結，語言支援講「語言→解析器」對應</td></tr>
+  <tr><td>route 節點</td><td>references 邊的產生時機</td><td><a href="how-it-works.html">運作原理</a></td><td>框架路由講 resolution 階段的框架特定行為</td></tr>
+  <tr><td>覆蓋率</td><td>在 canonical app 上實測的數字</td><td><a href="benchmarks.html">效能基準</a></td><td>框架覆蓋率是「解析品質」，效能基準是「使用效率」</td></tr>
+  <tr><td>detect() 時機</td><td>indexAll 後必須 runPostExtract</td><td><a href="architecture.html">架構總覽</a></td><td>框架路由講 resolver 行為，架構頁講 resolution 層角色</td></tr>
+</table>
+
+<h2>✅ 進階互動式檢核清單</h2>
+- [ ] 能用 <code>codegraph query --kind route</code> 找出專案中所有 route 節點
+- [ ] 能從 URL 追蹤到 handler 再到 service 層（完整的請求處理鏈）
+- [ ] 能解釋為什麼 convention-heavy 框架（Spring/Django）的 route 覆蓋率較低
+- [ ] 能用 route 節點做跨框架的 API 合約比對（找出斷裂的 URL）
+- [ ] 能解釋 <code>detect()</code> 與 <code>runPostExtract()</code> 的時序關係
+- [ ] 能區分「顯式路由」（Express/FastAPI）與「慣例路由」（Django/Rails）的解析差異
+</div>
+
 <footer>
   <div>這是 <a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> 的非官方繁體中文教學站。</div>
   <div>內容 © <a href="https://github.com/colbymchenry/codegraph">Colby Mchenry</a>（MIT）· 本站與 Colby Mchenry 無關 · 對齊上游 main @ c6aaa20</div>
